@@ -7,70 +7,124 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.project.argus.ArgusApplication
+import com.project.argus.domain.audio.AudioPriority
+import com.project.argus.domain.audio.AudioPriorityRouter
 import com.project.argus.domain.bluetooth.BluetoothConnectionStatus
 import com.project.argus.domain.bluetooth.CaneBluetoothClient
+import com.project.argus.domain.bluetooth.MockCaneSource
 import com.project.argus.domain.haptic.HapticFeedbackService
 import com.project.argus.domain.haptic.NoOpHapticFeedbackService
 import com.project.argus.domain.model.CaneDirection
 import com.project.argus.domain.model.VisionFrameResult
+import com.project.argus.domain.navigation.GeoPoint
+import com.project.argus.domain.navigation.IndoorDemoController
+import com.project.argus.domain.navigation.RouteEngine
+import com.project.argus.domain.navigation.RouteProvider
 import com.project.argus.domain.tts.SpeechOutput
+import com.project.argus.domain.usecase.DescribeSceneUseCase
 import com.project.argus.domain.usecase.EvaluateHazardsUseCase
 import com.project.argus.domain.usecase.EvaluateSensorFusionUseCase
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/**
- * Main ViewModel coordinating Vision analysis results, hazard arbitration,
- * cane Bluetooth telemetry, Sensor Fusion alerts, and Russian audio guidance.
- */
+// Coordinates cane telemetry, P1/P2/P3 audio routing, ORS navigation, indoor demo, and vision.
 class MainViewModel(
     private val evaluateHazardsUseCase: EvaluateHazardsUseCase,
     private val evaluateSensorFusionUseCase: EvaluateSensorFusionUseCase,
     private val bluetoothClient: CaneBluetoothClient,
     private val speechOutput: SpeechOutput,
     private val hapticFeedbackService: HapticFeedbackService = NoOpHapticFeedbackService,
-    private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default
+    private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val audioPriorityRouter: AudioPriorityRouter = AudioPriorityRouter(
+        speechOutput = speechOutput,
+        hapticFeedbackService = hapticFeedbackService
+    ),
+    private val routeEngine: RouteEngine = RouteEngine(audioPriorityRouter),
+    private val indoorDemoController: IndoorDemoController = IndoorDemoController(routeEngine),
+    private val routeProvider: RouteProvider? = null,
+    private val mockCaneSource: MockCaneSource = MockCaneSource(),
+    private val describeSceneUseCase: DescribeSceneUseCase = DescribeSceneUseCase()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(MainUiState())
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
     private var initialReadySpoken = false
+    private var voiceRouteJob: Job? = null
 
     init {
-        // Collect cane telemetry
+        // Real Bluetooth cane telemetry stream
         viewModelScope.launch(defaultDispatcher) {
             bluetoothClient.telemetryFlow.collect { telemetry ->
+                if (_uiState.value.isMockCaneActive) return@collect
                 _uiState.update { current ->
                     current.copy(
                         caneDistanceCm = telemetry?.distanceCm,
                         caneDirection = telemetry?.direction ?: CaneDirection.CENTER
                     )
                 }
-
-                if (telemetry != null && telemetry.isCriticalDistance) {
-                    val currentFrame = _uiState.value.latestFrameResult ?: VisionFrameResult()
-                    val decision = evaluateSensorFusionUseCase(currentFrame, telemetry)
-                    if (decision.spokenText != null) {
-                        speechOutput.speak(decision.spokenText, decision.isUrgent)
-                        if (decision.isUrgent) {
-                            hapticFeedbackService.vibrateUrgent()
-                        }
-                    }
+                if (telemetry != null) {
+                    audioPriorityRouter.routeSonarDistance(telemetry.distanceCm)
                 }
             }
         }
 
-        // Collect connection status
+        // Real Bluetooth connection status
         viewModelScope.launch(defaultDispatcher) {
             bluetoothClient.connectionStatus.collect { status ->
+                if (_uiState.value.isMockCaneActive) return@collect
                 _uiState.update { current ->
                     current.copy(bluetoothStatus = status)
+                }
+            }
+        }
+
+        // Mock cane telemetry stream for emulator / live demo
+        viewModelScope.launch(defaultDispatcher) {
+            mockCaneSource.telemetryFlow.collect { telemetry ->
+                if (!_uiState.value.isMockCaneActive || telemetry == null) return@collect
+                _uiState.update { current ->
+                    current.copy(
+                        caneDistanceCm = telemetry.distanceCm,
+                        caneDirection = telemetry.direction,
+                        mockDistanceCm = telemetry.distanceCm,
+                        mockDirection = telemetry.direction
+                    )
+                }
+                audioPriorityRouter.routeSonarDistance(telemetry.distanceCm)
+            }
+        }
+
+        // Mock cane connection status
+        viewModelScope.launch(defaultDispatcher) {
+            mockCaneSource.connectionStatus.collect { status ->
+                if (!_uiState.value.isMockCaneActive) return@collect
+                _uiState.update { current ->
+                    current.copy(bluetoothStatus = status)
+                }
+            }
+        }
+
+        // Turn-by-turn route progress
+        viewModelScope.launch(defaultDispatcher) {
+            routeEngine.progress.collect { progress ->
+                _uiState.update { current ->
+                    current.copy(routeProgress = progress)
+                }
+            }
+        }
+
+        // Indoor demo running flag
+        viewModelScope.launch(defaultDispatcher) {
+            indoorDemoController.isDemoRunning.collect { running ->
+                _uiState.update { current ->
+                    current.copy(isIndoorDemoActive = running)
                 }
             }
         }
@@ -96,6 +150,7 @@ class MainViewModel(
     }
 
     fun onBluetoothPermissionResult(granted: Boolean) {
+        if (_uiState.value.isMockCaneActive) return
         if (granted) {
             val status = bluetoothClient.connectionStatus.value
             if (status != BluetoothConnectionStatus.CONNECTED &&
@@ -108,11 +163,199 @@ class MainViewModel(
         }
     }
 
+    fun toggleMockCane(enabled: Boolean) {
+        if (enabled) {
+            _uiState.update { it.copy(isMockCaneActive = true) }
+            mockCaneSource.connect()
+            val mockTel = mockCaneSource.telemetryFlow.value
+            _uiState.update { current ->
+                current.copy(
+                    isMockCaneActive = true,
+                    bluetoothStatus = mockCaneSource.connectionStatus.value,
+                    caneDistanceCm = mockTel?.distanceCm ?: current.mockDistanceCm,
+                    caneDirection = mockTel?.direction ?: current.mockDirection,
+                    mockDistanceCm = mockTel?.distanceCm ?: current.mockDistanceCm,
+                    mockDirection = mockTel?.direction ?: current.mockDirection
+                )
+            }
+            if (mockTel != null) {
+                audioPriorityRouter.routeSonarDistance(mockTel.distanceCm)
+            }
+        } else {
+            mockCaneSource.disconnect()
+            val realTel = bluetoothClient.telemetryFlow.value
+            _uiState.update { current ->
+                current.copy(
+                    isMockCaneActive = false,
+                    bluetoothStatus = bluetoothClient.connectionStatus.value,
+                    caneDistanceCm = realTel?.distanceCm,
+                    caneDirection = realTel?.direction ?: CaneDirection.CENTER
+                )
+            }
+        }
+    }
+
+    fun onMockDistanceChanged(distanceCm: Int) {
+        if (!_uiState.value.isMockCaneActive) {
+            toggleMockCane(true)
+        }
+        mockCaneSource.setDistanceCm(distanceCm)
+        val latest = mockCaneSource.telemetryFlow.value
+        if (latest != null) {
+            _uiState.update { current ->
+                current.copy(
+                    caneDistanceCm = latest.distanceCm,
+                    mockDistanceCm = latest.distanceCm
+                )
+            }
+            audioPriorityRouter.routeSonarDistance(latest.distanceCm)
+        }
+    }
+
+    fun onMockDirectionChanged(direction: CaneDirection) {
+        if (!_uiState.value.isMockCaneActive) {
+            toggleMockCane(true)
+        }
+        mockCaneSource.setDirection(direction)
+        val latest = mockCaneSource.telemetryFlow.value
+        if (latest != null) {
+            _uiState.update { current ->
+                current.copy(
+                    caneDirection = latest.direction,
+                    mockDirection = latest.direction
+                )
+            }
+        }
+    }
+
+    fun onIndoorDemoButtonClicked() {
+        if (!indoorDemoController.isDemoRunning.value) {
+            _uiState.update { it.copy(statusBanner = "Демо-маршрут по Бишкеку") }
+            indoorDemoController.startDemo()
+        } else {
+            indoorDemoController.nextStep()
+        }
+    }
+
+    fun onStopRouteClicked() {
+        voiceRouteJob?.cancel()
+        voiceRouteJob = null
+        indoorDemoController.stopDemo()
+        routeEngine.stopRoute()
+        _uiState.update { it.copy(statusBanner = "") }
+        audioPriorityRouter.route("Маршрут остановлен", AudioPriority.P3_ON_DEMAND)
+    }
+
+    fun onVoiceListeningChanged(listening: Boolean) {
+        _uiState.update {
+            it.copy(
+                isListeningVoice = listening,
+                statusBanner = if (listening) "Слушаю адрес назначения..." else it.statusBanner
+            )
+        }
+    }
+
+    fun onLocationUpdated(point: GeoPoint) {
+        routeEngine.updateLocation(point)
+    }
+
+    fun onVoiceDestinationRecognized(
+        query: String,
+        currentLocation: GeoPoint = RouteProvider.BISHKEK_CENTER
+    ) {
+        _uiState.update { it.copy(isListeningVoice = false) }
+        val cleanQuery = query.trim()
+        if (cleanQuery.isEmpty()) {
+            audioPriorityRouter.route("Пункт назначения не распознан", AudioPriority.P3_ON_DEMAND)
+            return
+        }
+
+        voiceRouteJob?.cancel()
+        voiceRouteJob = viewModelScope.launch(defaultDispatcher) {
+            _uiState.update { it.copy(statusBanner = "Поиск маршрута: $cleanQuery") }
+            val provider = routeProvider
+            if (provider == null) {
+                activateOfflineDemoFallback()
+                return@launch
+            }
+
+            val destination = provider.geocodeDestination(cleanQuery, focus = currentLocation).getOrNull()
+            if (destination == null) {
+                activateOfflineDemoFallback()
+                return@launch
+            }
+
+            val route = provider.fetchWalkingRoute(
+                start = currentLocation,
+                destination = destination,
+                destinationName = cleanQuery
+            ).getOrNull()
+
+            if (route == null) {
+                activateOfflineDemoFallback()
+                return@launch
+            }
+
+            _uiState.update { it.copy(statusBanner = "Маршрут: ${route.destinationName}") }
+            routeEngine.startRoute(route)
+        }
+    }
+
+    private fun activateOfflineDemoFallback() {
+        _uiState.update { it.copy(statusBanner = "Демо-маршрут по Бишкеку") }
+        audioPriorityRouter.route("Нет сети, запускаю демо-маршрут по Бишкеку", AudioPriority.P2_NAVIGATION)
+        indoorDemoController.startDemo()
+    }
+
+    fun onDescribeAheadRequested(nowMs: Long = System.currentTimeMillis()) {
+        val current = _uiState.value
+        if (!current.hasCameraPermission) {
+            val msg = "Нужен доступ к камере"
+            _uiState.update { it.copy(statusBanner = msg) }
+            audioPriorityRouter.route(msg, AudioPriority.P3_ON_DEMAND)
+            return
+        }
+
+        val cached = current.latestFrameResult
+        if (cached != null && nowMs >= cached.timestamp && nowMs - cached.timestamp <= FRESH_FRAME_WINDOW_MS) {
+            val description = describeSceneUseCase(cached)
+            _uiState.update {
+                it.copy(
+                    isVisionSnapshotPending = false,
+                    lastSceneDescription = description
+                )
+            }
+            audioPriorityRouter.route(description, AudioPriority.P3_ON_DEMAND)
+        } else {
+            _uiState.update { it.copy(isVisionSnapshotPending = true) }
+        }
+    }
+
+    fun onOneShotFrameAnalyzed(result: VisionFrameResult) {
+        viewModelScope.launch(defaultDispatcher) {
+            val hazardsDecision = evaluateHazardsUseCase(result)
+            val description = describeSceneUseCase(result)
+            _uiState.update { current ->
+                current.copy(
+                    isVisionSnapshotPending = false,
+                    latestFrameResult = result,
+                    validatedHazards = hazardsDecision.validatedHazards,
+                    lastSceneDescription = description
+                )
+            }
+            audioPriorityRouter.route(description, AudioPriority.P3_ON_DEMAND)
+        }
+    }
+
     fun onFrameAnalyzed(result: VisionFrameResult) {
         viewModelScope.launch(defaultDispatcher) {
             val hazardsDecision = evaluateHazardsUseCase(result)
-            val currentTelemetry = bluetoothClient.telemetryFlow.value
-            val fusionDecision = evaluateSensorFusionUseCase(result, currentTelemetry)
+            val activeTelemetry = if (_uiState.value.isMockCaneActive) {
+                mockCaneSource.telemetryFlow.value
+            } else {
+                bluetoothClient.telemetryFlow.value
+            }
+            val fusionDecision = evaluateSensorFusionUseCase(result, activeTelemetry)
 
             val useFusion = fusionDecision.spokenText != null &&
                 (hazardsDecision.spokenText == null || fusionDecision.priority < hazardsDecision.priority)
@@ -150,12 +393,19 @@ class MainViewModel(
 
     override fun onCleared() {
         super.onCleared()
+        voiceRouteJob?.cancel()
+        indoorDemoController.stopDemo()
+        routeEngine.stopRoute()
+        audioPriorityRouter.reset()
         evaluateHazardsUseCase.reset()
         speechOutput.stop()
+        mockCaneSource.disconnect()
         bluetoothClient.disconnect()
     }
 
     companion object {
+        private const val FRESH_FRAME_WINDOW_MS = 1500L
+
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as ArgusApplication
@@ -164,7 +414,13 @@ class MainViewModel(
                     evaluateSensorFusionUseCase = app.evaluateSensorFusionUseCase,
                     bluetoothClient = app.caneBluetoothClient,
                     speechOutput = app.voiceAlertService,
-                    hapticFeedbackService = app.hapticFeedbackService
+                    hapticFeedbackService = app.hapticFeedbackService,
+                    audioPriorityRouter = app.audioPriorityRouter,
+                    routeEngine = app.routeEngine,
+                    indoorDemoController = app.indoorDemoController,
+                    routeProvider = app.routeProvider,
+                    mockCaneSource = app.mockCaneSource,
+                    describeSceneUseCase = app.describeSceneUseCase
                 )
             }
         }

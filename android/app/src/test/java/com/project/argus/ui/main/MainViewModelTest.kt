@@ -2,6 +2,7 @@ package com.project.argus.ui.main
 
 import com.project.argus.domain.bluetooth.BluetoothConnectionStatus
 import com.project.argus.domain.bluetooth.CaneBluetoothClient
+import com.project.argus.domain.bluetooth.MockCaneSource
 import com.project.argus.domain.haptic.HapticFeedbackService
 import com.project.argus.domain.model.BoundingBox2D
 import com.project.argus.domain.model.CaneDirection
@@ -11,6 +12,10 @@ import com.project.argus.domain.model.DistanceCategory
 import com.project.argus.domain.model.HorizontalZone
 import com.project.argus.domain.model.SpatialHazard
 import com.project.argus.domain.model.VisionFrameResult
+import com.project.argus.domain.navigation.GeoPoint
+import com.project.argus.domain.navigation.NavigationRoute
+import com.project.argus.domain.navigation.RouteProvider
+import com.project.argus.domain.navigation.RouteStep
 import com.project.argus.domain.tts.SpeechOutput
 import com.project.argus.domain.usecase.EvaluateHazardsUseCase
 import com.project.argus.domain.usecase.EvaluateSensorFusionUseCase
@@ -34,13 +39,17 @@ import org.junit.Test
 class FakeSpeechOutput : SpeechOutput {
     val spokenMessages = mutableListOf<Pair<String, Boolean>>()
     var isStopped = false
+    var currentlySpeaking = false
 
     override fun speak(text: String, urgent: Boolean) {
         spokenMessages.add(text to urgent)
     }
 
+    override fun isSpeaking(): Boolean = currentlySpeaking
+
     override fun stop() {
         isStopped = true
+        currentlySpeaking = false
     }
 }
 
@@ -412,5 +421,192 @@ class MainViewModelTest {
         assertEquals("Прямо мяч, обойдите слева", fakeSpeechOutput.spokenMessages[0].first)
         assertFalse(fakeSpeechOutput.spokenMessages[0].second)
         assertEquals(0, fakeHapticFeedbackService.urgentVibrationCount)
+    }
+
+    @Test
+    fun `mockCaneSource below 60cm routes P1 urgent alert and updates uiState`() = runTest {
+        viewModel.toggleMockCane(enabled = true)
+        assertTrue(viewModel.uiState.value.isMockCaneActive)
+        assertEquals(BluetoothConnectionStatus.DEMO_MODE, viewModel.uiState.value.bluetoothStatus)
+
+        viewModel.onMockDirectionChanged(CaneDirection.RIGHT)
+        assertEquals(CaneDirection.RIGHT, viewModel.uiState.value.caneDirection)
+
+        viewModel.onMockDistanceChanged(42)
+        assertEquals(42, viewModel.uiState.value.caneDistanceCm)
+        assertEquals(42, viewModel.uiState.value.mockDistanceCm)
+        assertEquals("Стоп, препятствие 42 см" to true, fakeSpeechOutput.spokenMessages.last())
+        assertEquals(1, fakeHapticFeedbackService.urgentVibrationCount)
+    }
+
+    @Test
+    fun `onIndoorDemoButtonClicked starts demo then advances steps and onStopRouteClicked stops it`() = runTest {
+        viewModel.onIndoorDemoButtonClicked()
+        assertTrue(viewModel.uiState.value.isIndoorDemoActive)
+        assertTrue(viewModel.uiState.value.routeProgress.isActive)
+        assertEquals(0, viewModel.uiState.value.routeProgress.currentStepIndex)
+
+        viewModel.onIndoorDemoButtonClicked()
+        assertEquals(1, viewModel.uiState.value.routeProgress.currentStepIndex)
+
+        viewModel.onStopRouteClicked()
+        assertFalse(viewModel.uiState.value.isIndoorDemoActive)
+        assertFalse(viewModel.uiState.value.routeProgress.isActive)
+        assertEquals("Маршрут остановлен" to false, fakeSpeechOutput.spokenMessages.last())
+    }
+
+    @Test
+    fun `onVoiceDestinationRecognized starts online route when RouteProvider succeeds`() = runTest {
+        val fakeRouteProvider = object : RouteProvider {
+            override suspend fun geocodeDestination(query: String, focus: GeoPoint): Result<GeoPoint> {
+                return Result.success(GeoPoint(42.8762, 74.6146))
+            }
+
+            override suspend fun fetchWalkingRoute(
+                start: GeoPoint,
+                destination: GeoPoint,
+                destinationName: String
+            ): Result<NavigationRoute> {
+                return Result.success(
+                    NavigationRoute(
+                        destinationName = destinationName,
+                        steps = listOf(
+                            RouteStep("Идите прямо 200 метров до ЦУМа", 200.0, destination)
+                        ),
+                        totalDistanceMeters = 200.0
+                    )
+                )
+            }
+        }
+
+        val navVm = MainViewModel(
+            evaluateHazardsUseCase = evaluateHazardsUseCase,
+            evaluateSensorFusionUseCase = evaluateSensorFusionUseCase,
+            bluetoothClient = fakeBluetoothClient,
+            speechOutput = fakeSpeechOutput,
+            hapticFeedbackService = fakeHapticFeedbackService,
+            routeProvider = fakeRouteProvider,
+            defaultDispatcher = testDispatcher
+        )
+
+        navVm.onVoiceListeningChanged(true)
+        assertTrue(navVm.uiState.value.isListeningVoice)
+
+        navVm.onVoiceDestinationRecognized("ЦУМ")
+        assertFalse(navVm.uiState.value.isListeningVoice)
+        assertTrue(navVm.uiState.value.routeProgress.isActive)
+        assertEquals("ЦУМ", navVm.uiState.value.routeProgress.destinationName)
+        assertTrue(fakeSpeechOutput.spokenMessages.any { it.first.contains("Маршрут до ЦУМ") && !it.second })
+    }
+
+    @Test
+    fun `onVoiceDestinationRecognized falls back to Bishkek indoor demo when offline or unconfigured`() = runTest {
+        val failingProvider = object : RouteProvider {
+            override suspend fun geocodeDestination(query: String, focus: GeoPoint): Result<GeoPoint> {
+                return Result.failure(IllegalStateException("ORS API key is not configured"))
+            }
+
+            override suspend fun fetchWalkingRoute(
+                start: GeoPoint,
+                destination: GeoPoint,
+                destinationName: String
+            ): Result<NavigationRoute> {
+                return Result.failure(IllegalStateException("Offline"))
+            }
+        }
+
+        val offlineVm = MainViewModel(
+            evaluateHazardsUseCase = evaluateHazardsUseCase,
+            evaluateSensorFusionUseCase = evaluateSensorFusionUseCase,
+            bluetoothClient = fakeBluetoothClient,
+            speechOutput = fakeSpeechOutput,
+            hapticFeedbackService = fakeHapticFeedbackService,
+            routeProvider = failingProvider,
+            defaultDispatcher = testDispatcher
+        )
+
+        offlineVm.onVoiceDestinationRecognized("Филармония")
+
+        assertTrue(offlineVm.uiState.value.isIndoorDemoActive)
+        assertTrue(offlineVm.uiState.value.routeProgress.isActive)
+        assertEquals("Дубовый парк", offlineVm.uiState.value.routeProgress.destinationName)
+        assertTrue(
+            fakeSpeechOutput.spokenMessages.any {
+                it.first == "Нет сети, запускаю демо-маршрут по Бишкеку" && !it.second
+            }
+        )
+    }
+
+    @Test
+    fun `onDescribeAheadRequested without camera permission speaks camera prompt`() = runTest {
+        viewModel.onDescribeAheadRequested()
+
+        assertFalse(viewModel.uiState.value.isVisionSnapshotPending)
+        assertEquals("Нужен доступ к камере" to false, fakeSpeechOutput.spokenMessages.last())
+    }
+
+    @Test
+    fun `onDescribeAheadRequested queues one shot snapshot and speaks P3 scene description`() = runTest {
+        viewModel.onInitialPermissionCheck(granted = true)
+        fakeSpeechOutput.spokenMessages.clear()
+
+        viewModel.onDescribeAheadRequested()
+        assertTrue(viewModel.uiState.value.isVisionSnapshotPending)
+
+        viewModel.onOneShotFrameAnalyzed(
+            VisionFrameResult(
+                spatialHazards = listOf(SpatialHazard.DoorAhead(0.82f)),
+                obstacles = listOf(
+                    DetectedObstacle(
+                        id = 0,
+                        label = "chair",
+                        confidence = 0.88f,
+                        boundingBox = BoundingBox2D(220f, 180f, 420f, 420f),
+                        zone = HorizontalZone.CENTER,
+                        estimatedDistanceCategory = DistanceCategory.MEDIUM
+                    )
+                ),
+                frameWidth = 640,
+                frameHeight = 480,
+                timestamp = 1_000L
+            )
+        )
+
+        assertFalse(viewModel.uiState.value.isVisionSnapshotPending)
+        assertEquals("Впереди дверной проем, прямо рядом стул", viewModel.uiState.value.lastSceneDescription)
+        assertEquals("Впереди дверной проем, прямо рядом стул" to false, fakeSpeechOutput.spokenMessages.last())
+    }
+
+    @Test
+    fun `onOneShotFrameAnalyzed P3 never interrupts active P1 critical sonar alert`() = runTest {
+        viewModel.onInitialPermissionCheck(granted = true)
+        fakeSpeechOutput.spokenMessages.clear()
+
+        // Trigger P1 critical sonar alert via MockCaneSource
+        viewModel.toggleMockCane(enabled = true)
+        viewModel.onMockDistanceChanged(30)
+        fakeSpeechOutput.currentlySpeaking = true
+        assertEquals("Стоп, препятствие 30 см" to true, fakeSpeechOutput.spokenMessages.last())
+
+        // On-demand P3 frame arrives while P1 is protected/speaking -> updates text in UI, does NOT interrupt P1
+        viewModel.onOneShotFrameAnalyzed(
+            VisionFrameResult(
+                obstacles = listOf(
+                    DetectedObstacle(
+                        id = 0,
+                        label = "person",
+                        confidence = 0.90f,
+                        boundingBox = BoundingBox2D(200f, 100f, 440f, 450f),
+                        zone = HorizontalZone.CENTER,
+                        estimatedDistanceCategory = DistanceCategory.MEDIUM
+                    )
+                ),
+                frameWidth = 640,
+                frameHeight = 480
+            )
+        )
+
+        assertEquals("Прямо рядом человек", viewModel.uiState.value.lastSceneDescription)
+        assertEquals("Стоп, препятствие 30 см" to true, fakeSpeechOutput.spokenMessages.last())
     }
 }

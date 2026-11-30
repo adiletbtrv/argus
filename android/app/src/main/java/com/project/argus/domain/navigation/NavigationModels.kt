@@ -62,4 +62,8 @@ interface RouteProvider {
         destination: GeoPoint,
         destinationName: String
     ): Result<NavigationRoute>
+
+    companion object {
+        val BISHKEK_CENTER = GeoPoint(latitude = 42.8746, longitude = 74.5698)
+    }
 }
