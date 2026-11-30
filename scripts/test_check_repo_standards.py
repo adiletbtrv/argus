@@ -189,6 +189,46 @@ class CheckRepoStandardsTest(unittest.TestCase):
                     self.assertEqual(1, code)
                     self.assertIn("android/app/src/main/BadBt.kt:3:", output)
 
+        with self.subTest(snippet="pure HttpURLConnection POST in data/navigation"):
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                self._init_clean_repo(root)
+                nav_kt = (
+                    root
+                    / "android"
+                    / "app"
+                    / "src"
+                    / "main"
+                    / "java"
+                    / "com"
+                    / "project"
+                    / "argus"
+                    / "data"
+                    / "navigation"
+                    / "OrsHttp.kt"
+                )
+                nav_kt.parent.mkdir(parents=True, exist_ok=True)
+                nav_kt.write_text(
+                    "package com.project.argus.data.navigation\n"
+                    "import java.net.HttpURLConnection\n"
+                    "fun post(c: HttpURLConnection, b: ByteArray) { c.outputStream.write(b) }\n",
+                    encoding="utf-8",
+                )
+                code, output = self._run_main(root)
+                self.assertEqual(0, code, msg=output)
+
+                # Mixing Bluetooth references into data/navigation immediately triggers Check 3a
+                nav_kt.write_text(
+                    "package com.project.argus.data.navigation\n"
+                    "import android.bluetooth.BluetoothSocket\n"
+                    "import java.net.HttpURLConnection\n"
+                    "fun bad(s: BluetoothSocket) { s.outputStream.write(1) }\n",
+                    encoding="utf-8",
+                )
+                code_bad, out_bad = self._run_main(root)
+                self.assertEqual(1, code_bad)
+                self.assertIn("OrsHttp.kt:4:", out_bad)
+
     def test_multiline_bluetooth_write_and_send_calls_fail_with_line_number(self) -> None:
         cases = [
             ("package test\nfun bad(s: Any) {\n    s.\n        write(1)\n}\n", "android/app/src/main/Multi.kt:3:"),

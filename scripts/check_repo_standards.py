@@ -343,15 +343,23 @@ def run_checks(root: Path) -> tuple[list[str], dict[str, int]]:
         if fpath.suffix.lower() == ".kt":
             stripped_kt = strip_kotlin_comments_and_strings(text)
 
-            # Check 3a: Unidirectional Bluetooth on Android side (supports multiline calls)
+            # Check 3a: Unidirectional Bluetooth on Android side (supports multiline calls).
+            # Pure HTTP clients in data/navigation/ using HttpURLConnection with zero Bluetooth
+            # references may write HTTP POST bodies (e.g. OpenRouteService routing requests).
             if rel.startswith("android/app/src/"):
                 kotlin_bt_files += 1
-                for match in BT_WRITE_PATTERN.finditer(stripped_kt):
-                    line_no = stripped_kt.count("\n", 0, match.start()) + 1
-                    snippet = " ".join(match.group(0).split())
-                    errors.append(
-                        f"{rel}:{line_no}: forbidden Bluetooth write/output reference '{snippet}'"
-                    )
+                is_pure_http_nav_client = (
+                    rel.startswith("android/app/src/main/java/com/project/argus/data/navigation/")
+                    and "HttpURLConnection" in stripped_kt
+                    and not re.search(r"bluetooth", stripped_kt, re.IGNORECASE)
+                )
+                if not is_pure_http_nav_client:
+                    for match in BT_WRITE_PATTERN.finditer(stripped_kt):
+                        line_no = stripped_kt.count("\n", 0, match.start()) + 1
+                        snippet = " ".join(match.group(0).split())
+                        errors.append(
+                            f"{rel}:{line_no}: forbidden Bluetooth write/output reference '{snippet}'"
+                        )
 
             # Check 4: Clean Architecture domain purity
             if rel.startswith("android/app/src/main/java/com/project/argus/domain/"):

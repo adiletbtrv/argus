@@ -88,6 +88,8 @@ class AndroidVoiceAlertService(
         }
     }
 
+    override fun isSpeaking(): Boolean = isSpeaking.get()
+
     override fun stop() {
         tts?.stop()
         isSpeaking.set(false)

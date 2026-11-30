@@ -29,12 +29,8 @@ class MainActivity : ComponentActivity() {
             ArgusTheme {
                 val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-                DisposableEffect(uiState.isScanning) {
-                    if (uiState.isScanning) {
-                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                    } else {
-                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                    }
+                DisposableEffect(Unit) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     onDispose {
                         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     }
@@ -46,8 +42,16 @@ class MainActivity : ComponentActivity() {
                         onPermissionResult = viewModel::onCameraPermissionResult,
                         onBluetoothPermissionResult = viewModel::onBluetoothPermissionResult,
                         onInitialCheck = viewModel::onInitialPermissionCheck,
-                        onFrameAnalyzed = viewModel::onFrameAnalyzed,
-                        onTestCalibrationClicked = viewModel::onTestCalibrationClicked,
+                        onVoiceListeningChanged = viewModel::onVoiceListeningChanged,
+                        onVoiceDestinationRecognized = viewModel::onVoiceDestinationRecognized,
+                        onStopRouteClicked = viewModel::onStopRouteClicked,
+                        onDescribeAheadRequested = viewModel::onDescribeAheadRequested,
+                        onOneShotFrameAnalyzed = viewModel::onOneShotFrameAnalyzed,
+                        onOneShotCaptureFailed = viewModel::onOneShotCaptureFailed,
+                        onIndoorDemoClicked = viewModel::onIndoorDemoButtonClicked,
+                        onToggleMockCane = viewModel::toggleMockCane,
+                        onMockDistanceChanged = viewModel::onMockDistanceChanged,
+                        onMockDirectionChanged = viewModel::onMockDirectionChanged,
                         modifier = Modifier.padding(innerPadding)
                     )
                 }
