@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -433,6 +434,7 @@ class MainViewModelTest {
         assertEquals(CaneDirection.RIGHT, viewModel.uiState.value.caneDirection)
 
         viewModel.onMockDistanceChanged(42)
+        advanceUntilIdle()
         assertEquals(42, viewModel.uiState.value.caneDistanceCm)
         assertEquals(42, viewModel.uiState.value.mockDistanceCm)
         assertEquals("Стоп, препятствие 42 см" to true, fakeSpeechOutput.spokenMessages.last())
@@ -608,5 +610,58 @@ class MainViewModelTest {
 
         assertEquals("Прямо рядом человек", viewModel.uiState.value.lastSceneDescription)
         assertEquals("Стоп, препятствие 30 см" to true, fakeSpeechOutput.spokenMessages.last())
+    }
+
+    @Test
+    fun `onOneShotCaptureFailed resets pending snapshot updates description and speaks P3 error`() = runTest {
+        viewModel.onInitialPermissionCheck(granted = true)
+        fakeSpeechOutput.spokenMessages.clear()
+
+        viewModel.onDescribeAheadRequested()
+        assertTrue(viewModel.uiState.value.isVisionSnapshotPending)
+
+        viewModel.onOneShotCaptureFailed()
+
+        assertFalse(viewModel.uiState.value.isVisionSnapshotPending)
+        assertEquals("Камера недоступна", viewModel.uiState.value.lastSceneDescription)
+        assertEquals("Камера недоступна" to false, fakeSpeechOutput.spokenMessages.last())
+    }
+
+    @Test
+    fun `onOneShotCaptureFailed P3 error does not interrupt active P1 critical sonar alert`() = runTest {
+        viewModel.onInitialPermissionCheck(granted = true)
+        fakeSpeechOutput.spokenMessages.clear()
+
+        viewModel.toggleMockCane(enabled = true)
+        viewModel.onMockDistanceChanged(28)
+        advanceUntilIdle()
+        fakeSpeechOutput.currentlySpeaking = true
+        assertEquals("Стоп, препятствие 28 см" to true, fakeSpeechOutput.spokenMessages.last())
+
+        viewModel.onDescribeAheadRequested()
+        assertTrue(viewModel.uiState.value.isVisionSnapshotPending)
+
+        viewModel.onOneShotCaptureFailed("Камера недоступна")
+
+        assertFalse(viewModel.uiState.value.isVisionSnapshotPending)
+        assertEquals("Камера недоступна", viewModel.uiState.value.lastSceneDescription)
+        assertEquals("Стоп, препятствие 28 см" to true, fakeSpeechOutput.spokenMessages.last())
+    }
+
+    @Test
+    fun `onVoiceListeningChanged false clears listening banner while preserving active route banner`() = runTest {
+        viewModel.onVoiceListeningChanged(true)
+        assertTrue(viewModel.uiState.value.isListeningVoice)
+        assertEquals("Слушаю адрес назначения...", viewModel.uiState.value.statusBanner)
+
+        viewModel.onVoiceListeningChanged(false)
+        assertFalse(viewModel.uiState.value.isListeningVoice)
+        assertEquals("", viewModel.uiState.value.statusBanner)
+
+        viewModel.onIndoorDemoButtonClicked()
+        assertEquals("Демо-маршрут по Бишкеку", viewModel.uiState.value.statusBanner)
+
+        viewModel.onVoiceListeningChanged(false)
+        assertEquals("Демо-маршрут по Бишкеку", viewModel.uiState.value.statusBanner)
     }
 }

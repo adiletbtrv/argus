@@ -30,13 +30,12 @@ fun MainScreen(
     onPermissionResult: (Boolean) -> Unit,
     onBluetoothPermissionResult: (Boolean) -> Unit,
     onInitialCheck: (Boolean) -> Unit,
-    onFrameAnalyzed: (VisionFrameResult) -> Unit,
-    onTestCalibrationClicked: () -> Unit,
     onVoiceListeningChanged: (Boolean) -> Unit = {},
     onVoiceDestinationRecognized: (String) -> Unit = {},
     onStopRouteClicked: () -> Unit = {},
     onDescribeAheadRequested: () -> Unit = {},
     onOneShotFrameAnalyzed: (VisionFrameResult) -> Unit = {},
+    onOneShotCaptureFailed: (String) -> Unit = {},
     onIndoorDemoClicked: () -> Unit = {},
     onToggleMockCane: (Boolean) -> Unit = {},
     onMockDistanceChanged: (Int) -> Unit = {},
@@ -153,7 +152,8 @@ fun MainScreen(
 
         OnDemandVisionCapture(
             enabled = uiState.hasCameraPermission && uiState.isVisionSnapshotPending,
-            onOneShotFrameAnalyzed = onOneShotFrameAnalyzed
+            onOneShotFrameAnalyzed = onOneShotFrameAnalyzed,
+            onCaptureError = onOneShotCaptureFailed
         )
     }
 }

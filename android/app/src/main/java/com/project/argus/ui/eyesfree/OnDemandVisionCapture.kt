@@ -24,17 +24,21 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
+private const val CAMERA_UNAVAILABLE_MESSAGE = "Камера недоступна"
+
 // Binds CameraX ImageAnalysis only while a single-frame snapshot is requested, then releases camera immediately.
 @Composable
 fun OnDemandVisionCapture(
     enabled: Boolean,
-    onOneShotFrameAnalyzed: (VisionFrameResult) -> Unit
+    onOneShotFrameAnalyzed: (VisionFrameResult) -> Unit,
+    onCaptureError: (String) -> Unit = {}
 ) {
     if (!enabled) return
 
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val currentCallback by rememberUpdatedState(onOneShotFrameAnalyzed)
+    val currentErrorCallback by rememberUpdatedState(onCaptureError)
 
     Box(
         modifier = Modifier
@@ -48,65 +52,110 @@ fun OnDemandVisionCapture(
         val capturedOneFrame = AtomicBoolean(false)
         val analysisRef = AtomicReference<ImageAnalysis?>(null)
         val providerRef = AtomicReference<ProcessCameraProvider?>(null)
+        val analyzerRef = AtomicReference<VisionAnalyzer?>(null)
 
-        lateinit var analyzer: VisionAnalyzer
-        analyzer = VisionAnalyzer(context) { frameResult ->
-            if (capturedOneFrame.compareAndSet(false, true)) {
-                analyzer.markClosing()
-                analysisRef.getAndSet(null)?.clearAnalyzer()
-                mainExecutor.execute {
-                    runCatching { providerRef.get()?.unbindAll() }
-                    currentCallback(frameResult)
+        fun closeAnalyzerAndExecutor() {
+            analysisRef.getAndSet(null)?.clearAnalyzer()
+            val activeAnalyzer = analyzerRef.getAndSet(null)
+            if (activeAnalyzer != null) {
+                activeAnalyzer.markClosing()
+                if (!cameraExecutor.isShutdown) {
+                    runCatching {
+                        cameraExecutor.execute { runCatching { activeAnalyzer.close() } }
+                    }.onFailure {
+                        runCatching { activeAnalyzer.close() }
+                    }
+                } else {
+                    runCatching { activeAnalyzer.close() }
+                }
+            }
+            cameraExecutor.shutdown()
+        }
+
+        fun reportFailure(reason: String = CAMERA_UNAVAILABLE_MESSAGE) {
+            closeAnalyzerAndExecutor()
+            val shouldNotify = capturedOneFrame.compareAndSet(false, true)
+            mainExecutor.execute {
+                runCatching { providerRef.getAndSet(null)?.unbindAll() }
+                if (shouldNotify) {
+                    currentErrorCallback(reason)
                 }
             }
         }
 
-        val providerFuture = ProcessCameraProvider.getInstance(context)
+        val createdAnalyzer = runCatching {
+            VisionAnalyzer(context) { frameResult ->
+                if (capturedOneFrame.compareAndSet(false, true)) {
+                    analyzerRef.get()?.markClosing()
+                    analysisRef.getAndSet(null)?.clearAnalyzer()
+                    mainExecutor.execute {
+                        runCatching { providerRef.getAndSet(null)?.unbindAll() }
+                        closeAnalyzerAndExecutor()
+                        currentCallback(frameResult)
+                    }
+                }
+            }
+        }.onSuccess { instance ->
+            analyzerRef.set(instance)
+        }.getOrElse {
+            reportFailure()
+            return@DisposableEffect onDispose {
+                closeAnalyzerAndExecutor()
+            }
+        }
+
+        val providerFuture = runCatching {
+            ProcessCameraProvider.getInstance(context)
+        }.getOrElse {
+            reportFailure()
+            return@DisposableEffect onDispose {
+                closeAnalyzerAndExecutor()
+            }
+        }
+
         providerFuture.addListener({
             if (cameraExecutor.isShutdown || capturedOneFrame.get()) return@addListener
-            val cameraProvider = runCatching { providerFuture.get() }.getOrNull() ?: return@addListener
+            val cameraProvider = runCatching { providerFuture.get() }.getOrElse {
+                reportFailure()
+                return@addListener
+            }
             providerRef.set(cameraProvider)
 
-            val resolutionSelector = ResolutionSelector.Builder()
-                .setResolutionStrategy(
-                    ResolutionStrategy(
-                        AndroidSize(640, 480),
-                        ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
-                    )
-                )
-                .build()
-
-            val imageAnalysis = ImageAnalysis.Builder()
-                .setResolutionSelector(resolutionSelector)
-                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888)
-                .build()
-                .also { analysis ->
-                    analysisRef.set(analysis)
-                    analysis.setAnalyzer(cameraExecutor, analyzer)
-                }
-
             runCatching {
+                val resolutionSelector = ResolutionSelector.Builder()
+                    .setResolutionStrategy(
+                        ResolutionStrategy(
+                            AndroidSize(640, 480),
+                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
+                        )
+                    )
+                    .build()
+
+                val imageAnalysis = ImageAnalysis.Builder()
+                    .setResolutionSelector(resolutionSelector)
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888)
+                    .build()
+                    .also { analysis ->
+                        analysisRef.set(analysis)
+                        analysis.setAnalyzer(cameraExecutor, createdAnalyzer)
+                    }
+
                 cameraProvider.unbindAll()
                 cameraProvider.bindToLifecycle(
                     lifecycleOwner,
                     CameraSelector.DEFAULT_BACK_CAMERA,
                     imageAnalysis
                 )
+            }.onFailure {
+                reportFailure()
             }
         }, mainExecutor)
 
         onDispose {
             capturedOneFrame.set(true)
-            analyzer.markClosing()
-            analysisRef.getAndSet(null)?.clearAnalyzer()
             runCatching { providerRef.getAndSet(null)?.unbindAll() }
-            runCatching {
-                cameraExecutor.execute { analyzer.close() }
-            }.onFailure {
-                analyzer.close()
-            }
-            cameraExecutor.shutdown()
+            closeAnalyzerAndExecutor()
         }
     }
 }

@@ -30,46 +30,54 @@ class VoiceRouteController(
             return
         }
 
-        val instance = recognizer ?: SpeechRecognizer.createSpeechRecognizer(appContext).also { created ->
-            created.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) {
-                    onListeningChanged(true)
-                }
-
-                override fun onBeginningOfSpeech() = Unit
-                override fun onRmsChanged(rmsdB: Float) = Unit
-                override fun onBufferReceived(buffer: ByteArray?) = Unit
-
-                override fun onEndOfSpeech() {
-                    onListeningChanged(false)
-                }
-
-                override fun onError(error: Int) {
-                    onListeningChanged(false)
-                    if (error == SpeechRecognizer.ERROR_CLIENT ||
-                        error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ||
-                        error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
-                        error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE
-                    ) {
-                        onUnavailable()
+        val instance = recognizer ?: runCatching {
+            SpeechRecognizer.createSpeechRecognizer(appContext)?.also { created ->
+                created.setRecognitionListener(object : RecognitionListener {
+                    override fun onReadyForSpeech(params: Bundle?) {
+                        onListeningChanged(true)
                     }
-                }
 
-                override fun onResults(results: Bundle?) {
-                    onListeningChanged(false)
-                    val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    val spoken = matches?.firstOrNull()?.trim().orEmpty()
-                    if (spoken.isNotEmpty()) {
-                        onResult(spoken)
-                    } else {
-                        onUnavailable()
+                    override fun onBeginningOfSpeech() = Unit
+                    override fun onRmsChanged(rmsdB: Float) = Unit
+                    override fun onBufferReceived(buffer: ByteArray?) = Unit
+
+                    override fun onEndOfSpeech() {
+                        onListeningChanged(false)
                     }
-                }
 
-                override fun onPartialResults(partialResults: Bundle?) = Unit
-                override fun onEvent(eventType: Int, params: Bundle?) = Unit
-            })
-            recognizer = created
+                    override fun onError(error: Int) {
+                        onListeningChanged(false)
+                        if (error == SpeechRecognizer.ERROR_CLIENT ||
+                            error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ||
+                            error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
+                            error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE
+                        ) {
+                            onUnavailable()
+                        }
+                    }
+
+                    override fun onResults(results: Bundle?) {
+                        onListeningChanged(false)
+                        val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        val spoken = matches?.firstOrNull()?.trim().orEmpty()
+                        if (spoken.isNotEmpty()) {
+                            onResult(spoken)
+                        } else {
+                            onUnavailable()
+                        }
+                    }
+
+                    override fun onPartialResults(partialResults: Bundle?) = Unit
+                    override fun onEvent(eventType: Int, params: Bundle?) = Unit
+                })
+                recognizer = created
+            }
+        }.getOrNull()
+
+        if (instance == null) {
+            onListeningChanged(false)
+            onUnavailable()
+            return
         }
 
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {

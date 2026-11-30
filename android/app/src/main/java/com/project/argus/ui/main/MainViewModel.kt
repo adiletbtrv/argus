@@ -208,7 +208,6 @@ class MainViewModel(
                     mockDistanceCm = latest.distanceCm
                 )
             }
-            audioPriorityRouter.routeSonarDistance(latest.distanceCm)
         }
     }
 
@@ -247,10 +246,15 @@ class MainViewModel(
     }
 
     fun onVoiceListeningChanged(listening: Boolean) {
-        _uiState.update {
-            it.copy(
+        _uiState.update { current ->
+            val updatedBanner = when {
+                listening -> LISTENING_VOICE_BANNER
+                current.statusBanner == LISTENING_VOICE_BANNER -> ""
+                else -> current.statusBanner
+            }
+            current.copy(
                 isListeningVoice = listening,
-                statusBanner = if (listening) "Слушаю адрес назначения..." else it.statusBanner
+                statusBanner = updatedBanner
             )
         }
     }
@@ -263,7 +267,12 @@ class MainViewModel(
         query: String,
         currentLocation: GeoPoint = RouteProvider.BISHKEK_CENTER
     ) {
-        _uiState.update { it.copy(isListeningVoice = false) }
+        _uiState.update { current ->
+            current.copy(
+                isListeningVoice = false,
+                statusBanner = if (current.statusBanner == LISTENING_VOICE_BANNER) "" else current.statusBanner
+            )
+        }
         val cleanQuery = query.trim()
         if (cleanQuery.isEmpty()) {
             audioPriorityRouter.route("Пункт назначения не распознан", AudioPriority.P3_ON_DEMAND)
@@ -347,6 +356,16 @@ class MainViewModel(
         }
     }
 
+    fun onOneShotCaptureFailed(reason: String = DEFAULT_CAPTURE_ERROR_MESSAGE) {
+        _uiState.update { current ->
+            current.copy(
+                isVisionSnapshotPending = false,
+                lastSceneDescription = reason
+            )
+        }
+        audioPriorityRouter.route(reason, AudioPriority.P3_ON_DEMAND)
+    }
+
     fun onFrameAnalyzed(result: VisionFrameResult) {
         viewModelScope.launch(defaultDispatcher) {
             val hazardsDecision = evaluateHazardsUseCase(result)
@@ -405,6 +424,8 @@ class MainViewModel(
 
     companion object {
         private const val FRESH_FRAME_WINDOW_MS = 1500L
+        private const val LISTENING_VOICE_BANNER = "Слушаю адрес назначения..."
+        private const val DEFAULT_CAPTURE_ERROR_MESSAGE = "Камера недоступна"
 
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
