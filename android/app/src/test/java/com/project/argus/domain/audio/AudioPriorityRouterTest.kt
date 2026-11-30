@@ -151,4 +151,22 @@ class AudioPriorityRouterTest {
         router.reset()
         assertTrue(router.route("Маршрут продолжен", AudioPriority.P2_NAVIGATION))
     }
+
+    @Test
+    fun defaultCooldownGate_inheritsRouterClockWithoutExplicitGateParameter() {
+        var customClockMs = 10_000L
+        val defaultGateRouter = AudioPriorityRouter(
+            speechOutput = speech,
+            hapticFeedbackService = haptics,
+            clock = { customClockMs }
+        )
+
+        assertTrue(defaultGateRouter.routeSonarDistance(40))
+        customClockMs = 11_499L
+        assertFalse(defaultGateRouter.routeSonarDistance(38))
+
+        customClockMs = 11_500L
+        assertTrue(defaultGateRouter.routeSonarDistance(36))
+        assertEquals(2, haptics.count)
+    }
 }

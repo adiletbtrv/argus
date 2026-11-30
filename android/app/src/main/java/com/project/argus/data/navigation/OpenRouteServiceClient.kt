@@ -178,9 +178,15 @@ class OpenRouteServiceClient(
                 coordsArray.length() - 1
             }
             val coordPair = coordsArray.getJSONArray(targetIdx)
+            if (coordPair.length() < 2) return null
+            val lon = coordPair.getDouble(0)
+            val lat = coordPair.getDouble(1)
+            if (lat.isNaN() || lon.isNaN() || lat !in -90.0..90.0 || lon !in -180.0..180.0) {
+                return null
+            }
             val targetPoint = GeoPoint(
-                latitude = coordPair.getDouble(1),
-                longitude = coordPair.getDouble(0)
+                latitude = lat,
+                longitude = lon
             )
             parsedSteps.add(
                 RouteStep(

@@ -147,4 +147,41 @@ class OpenRouteServiceClientTest {
         assertNull(clientWithKey.parseDirectionsResponse("[]", "Парк"))
         assertNull(clientWithKey.parseDirectionsResponse("""{"features":[{"properties":{"segments":[]}}]}""", "Парк"))
     }
+
+    @Test
+    fun parseDirectionsResponse_outOfRangeLatOrLon_returnsNull() {
+        val outOfBoundsJson = """
+            {
+              "type": "FeatureCollection",
+              "features": [
+                {
+                  "type": "Feature",
+                  "geometry": {
+                    "type": "LineString",
+                    "coordinates": [
+                      [74.6037, 42.8756],
+                      [220.0, 95.0]
+                    ]
+                  },
+                  "properties": {
+                    "segments": [
+                      {
+                        "distance": 50.0,
+                        "steps": [
+                          {
+                            "distance": 50.0,
+                            "instruction": "Идите прямо",
+                            "way_points": [0, 1]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+
+        assertNull(clientWithKey.parseDirectionsResponse(outOfBoundsJson, "Парк"))
+    }
 }

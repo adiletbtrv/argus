@@ -14,11 +14,14 @@ enum class AudioPriority(val level: Int) {
 // Thread-safe domain router arbitrating P1 critical alerts, P2 navigation, and P3 on-demand speech.
 class AudioPriorityRouter(
     private val speechOutput: SpeechOutput,
-    private val criticalCooldownGate: HapticCooldownGate = HapticCooldownGate(cooldownMs = CRITICAL_COOLDOWN_MS),
+    criticalCooldownGate: HapticCooldownGate? = null,
     private val hapticFeedbackService: HapticFeedbackService = NoOpHapticFeedbackService,
     private val p1ProtectionWindowMs: Long = CRITICAL_COOLDOWN_MS,
     private val clock: () -> Long = System::currentTimeMillis
 ) {
+    private val criticalCooldownGate: HapticCooldownGate =
+        criticalCooldownGate ?: HapticCooldownGate(cooldownMs = CRITICAL_COOLDOWN_MS, clock = clock)
+
     private val lock = Any()
 
     private var activePriority: AudioPriority? = null
@@ -29,7 +32,7 @@ class AudioPriorityRouter(
         if (distanceCm !in 1 until CRITICAL_SONAR_THRESHOLD_CM) {
             return false
         }
-        if (!criticalCooldownGate.shouldTrigger()) {
+        if (!this.criticalCooldownGate.shouldTrigger()) {
             return false
         }
         val spoken = routeLocked("Стоп, препятствие $distanceCm см", AudioPriority.P1_CRITICAL)

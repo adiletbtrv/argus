@@ -128,6 +128,33 @@ class IndoorDemoControllerTest {
         stopCleanup()
     }
 
+    @Test
+    fun stopDemo_cancelsAutoAdvanceJobAndPreventsFurtherStepTransitions() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val childScope = kotlinx.coroutines.CoroutineScope(dispatcher)
+
+        demoController.startAutoAdvance(scope = childScope, intervalMs = 5_000L)
+        runCurrent()
+        assertTrue(demoController.isDemoRunning.value)
+        assertEquals(0, routeEngine.progress.value.currentStepIndex)
+
+        advanceTimeBy(5_000L)
+        runCurrent()
+        assertEquals(1, routeEngine.progress.value.currentStepIndex)
+
+        val spokenCountBeforeStop = speech.utterances.size
+        demoController.stopDemo()
+        assertFalse(demoController.isDemoRunning.value)
+        assertFalse(routeEngine.progress.value.isActive)
+
+        advanceTimeBy(25_000L)
+        runCurrent()
+        assertFalse(demoController.isDemoRunning.value)
+        assertFalse(routeEngine.progress.value.isActive)
+        assertEquals(0, routeEngine.progress.value.currentStepIndex)
+        assertEquals(spokenCountBeforeStop, speech.utterances.size)
+    }
+
     private fun stopCleanup() {
         demoController.stopDemo()
         assertFalse(demoController.isDemoRunning.value)
