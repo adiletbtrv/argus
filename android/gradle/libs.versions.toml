@@ -12,6 +12,7 @@ camerax = "1.4.1"
 mediapipeTasksVision = "1.1.1"
 mlkitImageLabeling = "17.0.9"
 coroutines = "1.8.1"
+orgJson = "20240303"
 
 
 [libraries]
@@ -44,6 +45,7 @@ mlkit-image-labeling = { group = "com.google.mlkit", name = "image-labeling", ve
 
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
+org-json = { group = "org.json", name = "json", version.ref = "orgJson" }
 
 [bundles]
 camerax = [
