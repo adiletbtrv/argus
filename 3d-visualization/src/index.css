@@ -84,3 +84,8 @@ input[type="range"].argus-slider::-moz-range-thumb {
   background: rgba(148, 163, 184, 0.45);
   border-radius: 999px;
 }
+
+.argus-accessible :where(a, button, input, select, summary, [tabindex]):focus-visible {
+  outline: 3px solid #0369a1;
+  outline-offset: 3px;
+}

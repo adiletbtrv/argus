@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CaneSimulator, type SensorInputs } from './telemetry';
+import { CaneSimulator, DEFAULT_SENSOR_INPUTS, type SensorInputs } from './telemetry';
 
 export function useCaneSimulation() {
   const model = useRef<CaneSimulator | null>(null);
   const [snapshot, setSnapshot] = useState(() => new CaneSimulator().snapshot());
   const lastSnapshot = useRef(snapshot);
+  const [controls, setControls] = useState({
+    distance: DEFAULT_SENSOR_INPUTS.distanceCm,
+    noEcho: false,
+    charging: false,
+  });
 
   const publish = useCallback(() => {
     const next = model.current?.advance(performance.now());
@@ -23,9 +28,15 @@ export function useCaneSimulation() {
   }, [publish]);
 
   const updateInputs = useCallback((inputs: Partial<SensorInputs>) => {
+    setControls((previous) => ({
+      distance: inputs.distanceCm === undefined || inputs.distanceCm < 0
+        ? previous.distance : inputs.distanceCm,
+      noEcho: inputs.distanceCm === undefined ? previous.noEcho : inputs.distanceCm < 0,
+      charging: inputs.chargingAdc === undefined ? previous.charging : inputs.chargingAdc > 512,
+    }));
     model.current?.updateInputs(inputs, performance.now());
     publish();
   }, [publish]);
 
-  return [snapshot, updateInputs] as const;
+  return [snapshot, updateInputs, controls] as const;
 }

@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Layers, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import {
   type CaneSimulation,
@@ -15,6 +14,9 @@ export interface ControlDockProps {
   simulatorOpen: boolean;
   onToggleSimulator: () => void;
   simulation: CaneSimulation;
+  distance: number;
+  noEcho: boolean;
+  charging: boolean;
   workingGrip: boolean;
   onChangeWorkingGrip: (active: boolean) => void;
   onChangeSensors: (inputs: Partial<SensorInputs>) => void;
@@ -41,6 +43,9 @@ export function ControlDock({
   simulatorOpen,
   onToggleSimulator,
   simulation,
+  distance,
+  noEcho,
+  charging,
   workingGrip,
   onChangeWorkingGrip,
   onChangeSensors,
@@ -48,9 +53,7 @@ export function ControlDock({
   onResetCamera,
   onOpenMobileNodes,
 }: ControlDockProps) {
-  const [distance, setDistance] = useState(105);
-  const [noEcho, setNoEcho] = useState(false);
-  const [charging, setCharging] = useState(false);
+
   const pin = simulation.activeLed === 'left' ? 'D2' : simulation.activeLed === 'right' ? 'D3' : '—';
 
   return (
@@ -87,7 +90,6 @@ export function ControlDock({
                 disabled={noEcho}
                 onChange={(e) => {
                   const next = Number(e.target.value);
-                  setDistance(next);
                   onChangeSensors({ distanceCm: next });
                 }}
                 className="argus-slider mt-2 w-full"
@@ -104,7 +106,6 @@ export function ControlDock({
               <label className="mt-2 flex items-center gap-2 text-xs text-slate-700">
                 <input type="checkbox" checked={noEcho} onChange={(event) => {
                   const checked = event.target.checked;
-                  setNoEcho(checked);
                   onChangeSensors({ distanceCm: checked ? -1 : distance });
                 }} />
                 Нет эха
@@ -152,7 +153,6 @@ export function ControlDock({
             <label className="flex items-center gap-2 text-xs text-slate-700">
               <input type="checkbox" checked={charging} onChange={(event) => {
                 const checked = event.target.checked;
-                setCharging(checked);
                 onChangeSensors({ chargingAdc: checked ? 1023 : 0 });
               }} />
               Кабель зарядки (A1{simulation.charging ? ' подтверждён' : ''})

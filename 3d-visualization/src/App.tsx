@@ -1,17 +1,26 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { AccessibleExplorer } from './components/AccessibleExplorer';
 import { ControlDock } from './components/ControlDock';
 import { SpecPanel } from './components/SpecPanel';
 import { CANE_COMPONENTS, type ComponentId } from './data/components';
 import { useCaneSimulation } from './sim/useCaneSimulation';
-import { CaneViewport } from './scene/CaneViewport';
 import { type ViewMode } from './sim/telemetry';
 
+function prefersAccessibleView() {
+  return new URLSearchParams(window.location.search).get('view') === 'accessible';
+}
+
+const CaneViewport = lazy(() => import('./scene/CaneViewport').then(
+  ({ CaneViewport: Viewport }) => ({ default: Viewport }),
+));
+
 export default function App() {
+  const [accessible, setAccessible] = useState(prefersAccessibleView);
   const [viewMode, setViewMode] = useState<ViewMode>('assembled');
   const [selectedId, setSelectedId] = useState<ComponentId | null>(null);
   const [workingGrip, setWorkingGrip] = useState(false);
   const [simulatorOpen, setSimulatorOpen] = useState(false);
-  const [simulation, updateSensors] = useCaneSimulation();
+  const [simulation, updateSensors, controls] = useCaneSimulation();
   const [desktopPanelOpen, setDesktopPanelOpen] = useState(true);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [resetCameraToken, setResetCameraToken] = useState(0);
@@ -37,6 +46,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (accessible) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
         return;
@@ -52,51 +62,89 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
+  }, [accessible]);
+
+  useEffect(() => {
+    const onPopState = () => setAccessible(prefersAccessibleView());
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  return (
-    <main className="relative h-dvh w-full overflow-hidden bg-[#F8FAFC] select-none">
-      <CaneViewport
-        viewMode={viewMode}
-        selectedId={selectedId}
-        simulation={simulation}
-        workingGrip={workingGrip}
-        resetCameraToken={resetCameraToken}
-        mobileSheetOpen={mobileSheetOpen}
-        onSelectComponent={handleSelectComponent}
-      />
+  function toggleAccessible() {
+    const url = new URL(window.location.href);
+    if (accessible) url.searchParams.delete('view');
+    else url.searchParams.set('view', 'accessible');
+    if (url.hash === '#argus-nodes' || url.hash === '#argus-simulation') url.hash = '';
+    window.history.replaceState(null, '', url);
+    setAccessible(!accessible);
+  }
 
-      <header className="pointer-events-none fixed top-4 left-4 z-10 max-w-[260px] sm:top-6 sm:left-6 sm:max-w-sm">
-        <h1 className="text-base font-bold tracking-[0.06em] text-slate-900 sm:text-lg">
+  return (
+    <main className={accessible
+      ? 'argus-accessible h-dvh overflow-y-auto bg-[#F8FAFC] text-lg leading-relaxed text-slate-950'
+      : 'relative h-dvh w-full overflow-hidden bg-[#F8FAFC] select-none'}>
+      <header className={accessible
+        ? 'mx-auto w-full max-w-3xl px-4 pt-6 sm:px-8'
+        : 'pointer-events-none fixed top-4 left-4 z-30 max-w-[260px] sm:top-6 sm:left-6 sm:max-w-sm'}>
+        <h1 className={accessible ? 'text-3xl font-bold' : 'text-base font-bold tracking-[0.06em] text-slate-900 sm:text-lg'}>
           ARGUS SMART CANE
         </h1>
-        <p className="mt-1 text-xs leading-relaxed text-slate-500 sm:text-sm">
-          Модульная умная трость · около 1,20 м · открытая архитектура
+        <p className={accessible ? 'mt-2 text-slate-800' : 'mt-1 text-xs leading-relaxed text-slate-500 sm:text-sm'}>
+          {accessible ? 'Устройство трости и работа датчиков в текстовом виде.'
+            : 'Модульная умная трость · около 1,20 м · открытая архитектура'}
         </p>
+        <button
+          type="button"
+          onClick={toggleAccessible}
+          className={accessible
+            ? 'my-4 min-h-11 rounded-md bg-slate-900 px-4 font-semibold text-white'
+            : 'pointer-events-auto mt-2 min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900'}
+        >
+          {accessible ? 'Вернуться к 3D-модели' : 'Доступный режим'}
+        </button>
       </header>
 
-      <SpecPanel
-        selectedId={selectedId}
-        onSelect={handleSelectComponent}
-        desktopOpen={desktopPanelOpen}
-        onToggleDesktop={() => setDesktopPanelOpen((prev) => !prev)}
-        mobileOpen={mobileSheetOpen}
-        onCloseMobile={() => setMobileSheetOpen(false)}
-      />
+      {accessible ? (
+        <AccessibleExplorer simulation={simulation} onChangeSensors={updateSensors} {...controls} />
+      ) : (
+        <>
+          <Suspense fallback={<p className="absolute inset-x-4 top-1/2 text-center" role="status">Загрузка 3D-модели</p>}>
+            <CaneViewport
+              viewMode={viewMode}
+              selectedId={selectedId}
+              simulation={simulation}
+              workingGrip={workingGrip}
+              resetCameraToken={resetCameraToken}
+              mobileSheetOpen={mobileSheetOpen}
+              onSelectComponent={handleSelectComponent}
+            />
+          </Suspense>
 
-      <ControlDock
-        viewMode={viewMode}
-        onChangeViewMode={setViewMode}
-        simulatorOpen={simulatorOpen}
-        onToggleSimulator={() => setSimulatorOpen((prev) => !prev)}
-        simulation={simulation}
-        workingGrip={workingGrip}
-        onChangeWorkingGrip={setWorkingGrip}
-        onChangeSensors={updateSensors}
-        hasSelection={selectedId !== null}
-        onResetCamera={handleResetCamera}
-        onOpenMobileNodes={() => setMobileSheetOpen((prev) => !prev)}
-      />
+          <SpecPanel
+            selectedId={selectedId}
+            onSelect={handleSelectComponent}
+            desktopOpen={desktopPanelOpen}
+            onToggleDesktop={() => setDesktopPanelOpen((prev) => !prev)}
+            mobileOpen={mobileSheetOpen}
+            onCloseMobile={() => setMobileSheetOpen(false)}
+          />
+
+          <ControlDock
+            viewMode={viewMode}
+            onChangeViewMode={setViewMode}
+            simulatorOpen={simulatorOpen}
+            onToggleSimulator={() => setSimulatorOpen((prev) => !prev)}
+            simulation={simulation}
+            workingGrip={workingGrip}
+            onChangeWorkingGrip={setWorkingGrip}
+            onChangeSensors={updateSensors}
+            hasSelection={selectedId !== null}
+            onResetCamera={handleResetCamera}
+            onOpenMobileNodes={() => setMobileSheetOpen((prev) => !prev)}
+            {...controls}
+          />
+        </>
+      )}
     </main>
   );
 }
