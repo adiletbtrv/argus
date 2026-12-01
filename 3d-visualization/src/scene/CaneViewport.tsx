@@ -9,10 +9,8 @@ import {
   type ComponentId,
 } from '../data/components';
 import {
-  computeSonarState,
-  computeTiltState,
+  type CaneSimulation,
   getViewModeTargets,
-  type TiltDirection,
   type ViewMode,
 } from '../sim/telemetry';
 import { buildArgusCane } from './caneBuilder';
@@ -21,9 +19,10 @@ import { createProceduralTextures } from './textures';
 export interface CaneViewportProps {
   viewMode: ViewMode;
   selectedId: ComponentId | null;
-  distanceCm: number;
-  tiltDirection: TiltDirection;
+  simulation: CaneSimulation;
+  workingGrip: boolean;
   resetCameraToken: number;
+  mobileSheetOpen: boolean;
   onSelectComponent: (id: ComponentId | null) => void;
 }
 
@@ -53,9 +52,10 @@ function detectSoftwareGl(): boolean {
 export function CaneViewport({
   viewMode,
   selectedId,
-  distanceCm,
-  tiltDirection,
+  simulation,
+  workingGrip,
   resetCameraToken,
+  mobileSheetOpen,
   onSelectComponent,
 }: CaneViewportProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -64,16 +64,18 @@ export function CaneViewport({
   const stateRef = useRef({
     viewMode,
     selectedId,
-    distanceCm,
-    tiltDirection,
+    simulation,
+    workingGrip,
+    mobileSheetOpen,
     onSelectComponent,
   });
 
   stateRef.current = {
     viewMode,
     selectedId,
-    distanceCm,
-    tiltDirection,
+    simulation,
+    workingGrip,
+    mobileSheetOpen,
     onSelectComponent,
   };
 
@@ -113,11 +115,11 @@ export function CaneViewport({
       };
     }
     wakeRenderRef.current?.();
-  }, [selectedId, viewMode, resetCameraToken]);
+  }, [selectedId, viewMode, resetCameraToken, workingGrip, mobileSheetOpen]);
 
   useEffect(() => {
     wakeRenderRef.current?.();
-  }, [distanceCm, tiltDirection]);
+  }, [simulation, mobileSheetOpen]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -241,7 +243,9 @@ export function CaneViewport({
       _mouseNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
       _mouseNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
       _raycaster.setFromCamera(_mouseNdc, camera);
-      const hits = _raycaster.intersectObjects(rig.interactables, false);
+      const hits = _raycaster.intersectObjects(
+        stateRef.current.viewMode === 'assembled' ? rig.assembledPickTargets : rig.interactables, false,
+      );
       if (hits.length > 0) {
         const compId = hits[0].object.userData.componentId as ComponentId | undefined;
         return compId ?? null;
@@ -331,38 +335,48 @@ export function CaneViewport({
     let currentExplode = 0;
     let currentXray = 0;
     let currentTiltZ = 0;
+    let currentPitch = 0;
     let elapsedSec = 0;
     let lastTimeMs = performance.now();
     let frameId = 0;
     let disposed = false;
+    let lastAnchorId: ComponentId | null = null;
+    const anchor = new THREE.Vector3();
+    const anchorDelta = new THREE.Vector3();
+    const previousAnchor = new THREE.Vector3();
+    let projectionShift = 0;
+    let lastMotorPulseAt = -Infinity;
 
     const updateSceneStep = (dt: number): boolean => {
-      const { viewMode: mode, selectedId: selId, distanceCm: dist, tiltDirection: tiltDir } = stateRef.current;
+      const { viewMode: mode, selectedId: selId, simulation, workingGrip } = stateRef.current;
       const targets = getViewModeTargets(mode);
-      const sonar = computeSonarState(dist);
-      const tilt = computeTiltState(tiltDir);
-
-      // Update smartphone OLED screen texture only when state string changes
-      const dirLabel =
-        tiltDir === 'left' ? 'Влево (-25°)' : tiltDir === 'right' ? 'Вправо (+25°)' : 'Прямо (0°)';
+      const pitch = workingGrip ? Math.PI / 4 : 0;
+      const tiltRad = THREE.MathUtils.degToRad(simulation.angleDeg);
+      const dirLabel = simulation.direction === 'left' ? 'Влево' : simulation.direction === 'right' ? 'Вправо' : 'Прямо';
       textures.updatePhoneScreen({
-        isObstacleAlert: sonar.isObstacleAlert,
-        distanceCm: sonar.distanceCm,
+        isObstacleAlert: simulation.phoneP1,
+        distanceCm: simulation.distanceCm,
         directionLabel: dirLabel,
       });
+      const obstacle = simulation.distanceCm > 0 && simulation.distanceCm < 60;
+      const motorVisible = simulation.d9 || simulation.motorPulseAt > lastMotorPulseAt ||
+        (!simulation.chargingPulse && performance.now() - simulation.motorPulseAt < 120);
+      lastMotorPulseAt = simulation.motorPulseAt;
 
       const dampFactor = isSoftwareGl ? 14 : 7.5;
       currentExplode = THREE.MathUtils.damp(currentExplode, targets.explodeTarget, dampFactor, dt);
       currentXray = THREE.MathUtils.damp(currentXray, targets.xrayTarget, dampFactor, dt);
-      currentTiltZ = THREE.MathUtils.damp(currentTiltZ, -tilt.targetAngleRad, dampFactor, dt);
+      currentTiltZ = THREE.MathUtils.damp(currentTiltZ, -tiltRad, dampFactor, dt);
 
       // Snap close values so software WebGL can settle cleanly
       if (Math.abs(currentExplode - targets.explodeTarget) < 0.002) currentExplode = targets.explodeTarget;
       if (Math.abs(currentXray - targets.xrayTarget) < 0.002) currentXray = targets.xrayTarget;
-      if (Math.abs(currentTiltZ + tilt.targetAngleRad) < 0.002) currentTiltZ = -tilt.targetAngleRad;
+      if (Math.abs(currentTiltZ + tiltRad) < 0.002) currentTiltZ = -tiltRad;
 
       // Apply smooth cane tilt around bottom ferrule pivot (y = 0)
-      rig.tiltPivot.rotation.z = currentTiltZ;
+      currentPitch = THREE.MathUtils.damp(currentPitch, pitch, dampFactor, dt);
+      if (Math.abs(pitch - currentPitch) < 0.002) currentPitch = pitch;
+      rig.tiltPivot.rotation.set(currentPitch, 0, currentTiltZ, 'XYZ');
 
       // Apply exploded-view offsets to all modular sub-assemblies
       for (let i = 0; i < rig.explodableParts.length; i++) {
@@ -398,51 +412,36 @@ export function CaneViewport({
       rig.sonarShellMaterial.opacity = sonarShellOpacity;
       rig.sonarShellMaterial.depthWrite = sonarShellOpacity > 0.92;
 
-      // Subtle floating motion for wireless earbuds
-      const floatY = Math.sin(elapsedSec * 2.1) * 0.0055;
-      rig.earbudsGroup.position.set(
-        rig.earbudsBaseLocalPos.x,
-        rig.earbudsBaseLocalPos.y + floatY,
-        rig.earbudsBaseLocalPos.z,
-      );
+      const leftActive = simulation.activeLed === 'left';
+      const rightActive = simulation.activeLed === 'right';
+      rig.leftLedMat.emissiveIntensity = leftActive ? 2.4 : 0.06;
+      rig.rightLedMat.emissiveIntensity = rightActive ? 2.4 : 0.06;
+      (rig.leftHalo.material as THREE.SpriteMaterial).opacity = leftActive ? 0.78 : 0;
+      (rig.rightHalo.material as THREE.SpriteMaterial).opacity = rightActive ? 0.78 : 0;
 
-      // Handle Turn-Signal LEDs (D2 Left Green, D3 Right Amber)
-      const pulseWave = 0.78 + 0.22 * Math.sin(elapsedSec * 7.5);
-      const leftActive = tilt.activeLed === 'left';
-      const rightActive = tilt.activeLed === 'right';
-
-      rig.leftLedMat.emissiveIntensity = leftActive ? 2.4 * pulseWave : 0.16;
-      rig.rightLedMat.emissiveIntensity = rightActive ? 2.4 * pulseWave : 0.16;
-      (rig.leftHalo.material as THREE.SpriteMaterial).opacity = leftActive ? 0.78 * pulseWave : 0;
-      (rig.rightHalo.material as THREE.SpriteMaterial).opacity = rightActive ? 0.78 * pulseWave : 0;
-
-      // Vibration motor micro-jitter inside handle when obstacle < 50 cm (D9 PWM)
-      if (sonar.isVibrationActive) {
-        const pulseGate = Math.sin(elapsedSec * sonar.vibrationPulseHz * Math.PI * 2) > -0.15 ? 1 : 0.15;
-        const amp = 0.0022 * sonar.vibrationIntensity * pulseGate;
-        rig.vibroGroup.position.x += Math.sin(elapsedSec * 95) * amp;
-        rig.vibroGroup.position.z += Math.cos(elapsedSec * 112) * amp;
+      if (motorVisible) {
+        rig.motorRotor.rotateY(dt * 68);
       }
 
       // Concentric ultrasonic wave rings emitted from lower sonar when obstacle < 60 cm
       for (let i = 0; i < rig.sonarWaves.length; i++) {
         const wave = rig.sonarWaves[i];
-        if (sonar.isObstacleAlert) {
+        if (obstacle) {
           wave.mesh.visible = true;
-          const progress = (elapsedSec * sonar.waveSpeed * 0.65 + wave.phaseOffset) % 1;
+          const progress = (elapsedSec * (1.1 + (60 - simulation.distanceCm) / 60) * 0.65 + wave.phaseOffset) % 1;
           wave.mesh.position.z = 0.028 + progress * 0.34;
           const scale = 0.75 + progress * 3.4;
           wave.mesh.scale.set(scale, scale, 1);
           const fade = Math.sin(progress * Math.PI);
           wave.material.opacity = fade * 0.42;
-          wave.material.color.setHex(sonar.isVibrationActive ? 0xef4444 : 0x0ea5e9);
+          wave.material.color.setHex(simulation.sonarPauseMs > 0 ? 0xef4444 : 0x0ea5e9);
         } else {
           wave.mesh.visible = false;
           wave.material.opacity = 0;
         }
       }
 
-      // Apply subtle selection / hover highlight on the 8 clickable components
+      // Apply subtle selection / hover highlight
       const compIds = Object.keys(rig.highlightMaterials) as ComponentId[];
       for (let i = 0; i < compIds.length; i++) {
         const id = compIds[i];
@@ -465,11 +464,40 @@ export function CaneViewport({
         }
       }
 
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+      const shift = width < 768 && selId && stateRef.current.mobileSheetOpen ? 0.28 : 0;
+      if (shift !== projectionShift || (shift && camera.view?.fullWidth !== width) ||
+        (shift && camera.view?.fullHeight !== height)) {
+        projectionShift = shift;
+        if (shift && width && height) camera.setViewOffset(width, height, 0, height * shift, width, height);
+        else camera.clearViewOffset();
+      }
+
+      if (selId) {
+        rig.componentGroups[selId].getWorldPosition(anchor);
+        if (lastAnchorId === selId && !cameraRequestRef.current.active) {
+          anchorDelta.subVectors(anchor, previousAnchor);
+          camera.position.add(anchorDelta);
+          controls.target.add(anchorDelta);
+        }
+        previousAnchor.copy(anchor);
+      }
+      lastAnchorId = selId;
+
       // Smooth scripted camera transition on component click / mode change / reset
       let camMoving = false;
       if (cameraRequestRef.current.active) {
         _camTargetPos.set(...cameraRequestRef.current.position);
         _camTargetLook.set(...cameraRequestRef.current.target);
+        if (selId) {
+          _camTargetPos.sub(_camTargetLook).multiplyScalar(shift ? 1.5 : 1).add(anchor);
+          _camTargetLook.copy(anchor);
+        } else if (workingGrip) {
+          _camTargetLook.set(0, 0.44, 0.40);
+          _camTargetPos.y += 0.22;
+          _camTargetPos.z += 0.40;
+        }
 
         const camDamp = isSoftwareGl ? 16 : 6.2;
         camera.position.x = THREE.MathUtils.damp(camera.position.x, _camTargetPos.x, camDamp, dt);
@@ -494,12 +522,12 @@ export function CaneViewport({
       controls.update();
 
       const transitionsActive =
-        camMoving ||
+        camMoving || currentPitch !== pitch ||
         Math.abs(currentExplode - targets.explodeTarget) > 0.002 ||
         Math.abs(currentXray - targets.xrayTarget) > 0.002 ||
-        Math.abs(currentTiltZ + tilt.targetAngleRad) > 0.002;
+        Math.abs(currentTiltZ + tiltRad) > 0.002;
 
-      return transitionsActive;
+      return transitionsActive || obstacle || simulation.chargingPulse || motorVisible;
     };
 
     // --- Software-WebGL Paced Render vs GPU 60fps Loop ---
@@ -507,9 +535,11 @@ export function CaneViewport({
     let renderDirty = false;
 
     const afterDraw = (cb: () => void) => {
+      const fast = stateRef.current.simulation.chargingPulse;
+      const delay = fast ? 32 : 80;
       const gl = renderer.getContext() as WebGL2RenderingContext;
       if (!gl || typeof gl.fenceSync !== 'function') {
-        frameId = window.setTimeout(cb, 80);
+        frameId = window.setTimeout(cb, delay);
         return;
       }
       const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
@@ -524,7 +554,7 @@ export function CaneViewport({
           frameId = window.setTimeout(poll, 5);
         } else {
           if (sync) gl.deleteSync(sync);
-          frameId = window.setTimeout(cb, 80);
+          frameId = window.setTimeout(cb, delay);
         }
       };
       frameId = window.setTimeout(poll, 5);
@@ -541,7 +571,7 @@ export function CaneViewport({
         if (disposed) return;
         renderDirty = false;
         const now = performance.now();
-        const dt = Math.min((now - lastTimeMs) / 1000, 0.08);
+        const dt = Math.min((now - lastTimeMs) / 1000, 0.12);
         lastTimeMs = now;
         elapsedSec += dt;
 

@@ -23,17 +23,14 @@ export interface CaneRig {
   shaftMaterial: THREE.MeshStandardMaterial;
   handleMaterial: THREE.MeshStandardMaterial;
   sonarShellMaterial: THREE.MeshStandardMaterial;
-  wireGroup: THREE.Group;
-  vibroGroup: THREE.Group;
-  vibroBaseLocalPos: THREE.Vector3;
-  earbudsGroup: THREE.Group;
-  earbudsBaseLocalPos: THREE.Vector3;
+  motorRotor: THREE.Group;
   leftLedMat: THREE.MeshStandardMaterial;
   rightLedMat: THREE.MeshStandardMaterial;
   leftHalo: THREE.Sprite;
   rightHalo: THREE.Sprite;
   sonarWaves: SonarWaveRing[];
   interactables: THREE.Object3D[];
+  assembledPickTargets: THREE.Object3D[];
   componentGroups: Record<ComponentId, THREE.Group>;
   highlightMaterials: Record<ComponentId, THREE.MeshStandardMaterial[]>;
   dispose: () => void;
@@ -133,6 +130,7 @@ export function buildArgusCane(textures: ProceduralTextureSet): CaneRig {
     'mpu6050': [],
     'hc05-bt': [],
     'vibro-driver': [],
+    'power-board': [],
     'turn-leds': [],
     'sonar-module': [],
     'phone-clip': [],
@@ -260,145 +258,114 @@ export function buildArgusCane(textures: ProceduralTextureSet): CaneRig {
     }),
   );
 
-  // =========================================================================
-  // 1. PRIMARY CANE SHAFT, RED REFLECTIVE BAND & ROUNDED FERRULE (Height 1.35m)
-  // =========================================================================
+  // Millimetre dimensions in cane-local coordinates, with forward on -Z.
+  const mm = (value: number) => value / 1000;
+  const boxY = 902.5;
+  const powerFeed = 952;
+  const sonarFeed = 841;
+  const lowerFeed = 108;
+
+  function block(parent: THREE.Object3D, material: THREE.Material, size: number[], at: number[]) {
+    const mesh = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(mm(size[0]), mm(size[1]), mm(size[2]))), material);
+    mesh.position.set(mm(at[0]), mm(at[1]), mm(at[2]));
+    parent.add(mesh);
+    return mesh;
+  }
+
+  function sleeve(parent: THREE.Object3D, material: THREE.Material, inner: number, outer: number,
+    length: number, at: number[], start = 0, sweep = Math.PI * 2) {
+    const profile = [[inner, -length / 2], [outer, -length / 2], [outer, length / 2],
+      [inner, length / 2], [inner, -length / 2]].map(([r, y]) => new THREE.Vector2(mm(r), mm(y)));
+    const mesh = new THREE.Mesh(trackGeo(new THREE.LatheGeometry(profile, 36, start, sweep)), material);
+    mesh.position.set(mm(at[0]), mm(at[1]), mm(at[2]));
+    parent.add(mesh);
+    return mesh;
+  }
+
+  function clamp(parent: THREE.Object3D, y: number, length: number, side: number) {
+    sleeve(parent, matteDarkClipMat, 9, 13, length, [0, y, 0], Math.PI / 2 + 0.15, 2 * Math.PI - 0.30);
+    for (const z of [-3, 3]) block(parent, matteDarkClipMat, [6, length, 4], [14, y, z]);
+    block(parent, chromeMat, [3, 3, 11], [15, y, 0]);
+    block(parent, matteDarkClipMat, [20, Math.min(length, 18), 7], [0, y, side * 13.5]);
+  }
+
+  function panel(parent: THREE.Object3D, material: THREE.Material, width: number, height: number,
+    depth: number, at: number[], holes: Array<[number, number, number, number]>, radius = 0) {
+    const shape = createRoundedRectShape(mm(width), mm(height), mm(radius));
+    for (const [x, y, w, h] of holes) {
+      const hole = new THREE.Path();
+      hole.moveTo(mm(x - w / 2), mm(y - h / 2));
+      hole.lineTo(mm(x - w / 2), mm(y + h / 2));
+      hole.lineTo(mm(x + w / 2), mm(y + h / 2));
+      hole.lineTo(mm(x + w / 2), mm(y - h / 2));
+      hole.closePath();
+      shape.holes.push(hole);
+    }
+    const mesh = new THREE.Mesh(trackGeo(new THREE.ExtrudeGeometry(shape, {
+      depth: mm(depth), bevelEnabled: false, curveSegments: 8,
+    })), material);
+    mesh.position.set(mm(at[0]), mm(at[1]), mm(at[2]));
+    parent.add(mesh);
+    return mesh;
+  }
+
   const shaftGroup = new THREE.Group();
   tiltPivot.add(shaftGroup);
+  function tube(from: number, to: number, start?: number, sweep?: number) {
+    sleeve(shaftGroup, shaftMaterial, 7.5, 9, to - from, [0, (from + to) / 2, 0], start, sweep).renderOrder = 2;
+  }
+  let tubeFrom = 3;
+  for (const feed of [lowerFeed, sonarFeed, powerFeed]) {
+    tube(tubeFrom, feed - 4);
+    tube(feed - 4, feed + 4, Math.PI + 0.5, 2 * Math.PI - 1);
+    tubeFrom = feed + 4;
+    sleeve(shaftGroup, rubberTipMat, 3.2, 4.2, 2, [0, feed, -9]).rotation.x = Math.PI / 2;
+  }
+  tube(tubeFrom, 1043);
+  sleeve(shaftGroup, redBandMat, 9, 9.3, 155, [0, 205, 0]).renderOrder = 3;
 
-  // Rounded rubberized bottom tip (LatheGeometry grounded flush at y = 0)
-  const tipPoints = [
-    new THREE.Vector2(0.0, 0.0),
-    new THREE.Vector2(0.0085, 0.0015),
-    new THREE.Vector2(0.0145, 0.007),
-    new THREE.Vector2(0.0155, 0.016),
-    new THREE.Vector2(0.014, 0.029),
-    new THREE.Vector2(0.0124, 0.044),
-    new THREE.Vector2(0.0112, 0.046),
-  ];
-  const tipGeo = trackGeo(new THREE.LatheGeometry(tipPoints, 22));
-  const tipMesh = new THREE.Mesh(tipGeo, rubberTipMat);
-  shaftGroup.add(tipMesh);
+  const tipGroup = new THREE.Group();
+  tiltPivot.add(tipGroup);
+  const tip = [[0, 0], [9, 0], [13, 5], [13.5, 13], [11, 43], [9, 43], [9, 3], [0, 3]]
+    .map(([r, y]) => new THREE.Vector2(mm(r), mm(y)));
+  tipGroup.add(new THREE.Mesh(trackGeo(new THREE.LatheGeometry(tip, 28)), rubberTipMat));
+  sleeve(tipGroup, anodizedAluminumMat, 9, 11.2, 6, [0, 44, 0]);
+  registerExplode(tipGroup, [0, -0.07, 0]);
 
-  // Anodized collar ring above tip
-  const tipCollarGeo = trackGeo(new THREE.CylinderGeometry(0.0122, 0.0125, 0.012, 20));
-  const tipCollar = new THREE.Mesh(tipCollarGeo, anodizedAluminumMat);
-  tipCollar.position.y = 0.052;
-  shaftGroup.add(tipCollar);
+  const grip = new THREE.Group();
+  grip.position.y = 1.020;
+  tiltPivot.add(grip);
+  block(grip, handleMaterial, [40, 100, 2], [0, 50, 18]);
+  block(grip, handleMaterial, [2, 100, 36], [-19, 50, -1]);
+  panel(grip, handleMaterial, 36, 100, 2, [20, 50, -1],
+    [[-1, -31, 9, 12]]).rotation.y = -Math.PI / 2;
+  const batteryLid = new THREE.Group();
+  grip.add(batteryLid);
+  panel(batteryLid, handleMaterial, 40, 100, 2, [0, 50, -19], [], 2);
+  for (const x of [-15, 15]) for (const y of [5, 95]) {
+    block(batteryLid, chromeMat, [2.8, 2.8, 0.8], [x, y, -19.2]);
+  }
+  registerExplode(batteryLid, [0, 0, -0.092]);
+  sleeve(grip, handleMaterial, 14, 17, 73, [0, 136.5, 0]);
+  for (const y of [113, 124, 135, 146, 157, 168]) {
+    const ring = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.017, 0.00065, 8, 32)), matteDarkClipMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = mm(y);
+    grip.add(ring);
+  }
+  const cap = new THREE.Group();
+  grip.add(cap);
+  const guide = [[5.2, 173], [17, 173], [17, 180], [8, 180], [5.2, 173]]
+    .map(([r, y]) => new THREE.Vector2(mm(r), mm(y)));
+  cap.add(new THREE.Mesh(trackGeo(new THREE.LatheGeometry(guide, 32)), anodizedAluminumMat));
+  block(cap, matteDarkClipMat, [3.6, 1, 2.2], [0, 180.5, -11.5]);
+  registerExplode(cap, [0, 0.036, 0]);
+  sleeve(shaftGroup, anodizedAluminumMat, 9, 11, 50, [0, 1018, 0]);
+  registerExplode(grip, [0, 0.072, 0]);
 
-  // Main thin white tubular shaft (y = 0.058 to 1.145)
-  const shaftGeo = trackGeo(new THREE.CylinderGeometry(0.0108, 0.0108, 1.09, 20, 1, false));
-  const shaftMesh = new THREE.Mesh(shaftGeo, shaftMaterial);
-  shaftMesh.position.y = 0.602;
-  shaftMesh.renderOrder = 2;
-  shaftGroup.add(shaftMesh);
-
-  // Red reflective safety band in lower third (y = 0.24 to 0.44)
-  const redBandGeo = trackGeo(new THREE.CylinderGeometry(0.01125, 0.01125, 0.20, 20, 1, true));
-  const redBandMesh = new THREE.Mesh(redBandGeo, redBandMat);
-  redBandMesh.position.y = 0.34;
-  redBandMesh.renderOrder = 3;
-  shaftGroup.add(redBandMesh);
-
-  // Subtle modular folding joint rings along shaft
-  const jointGeo = trackGeo(new THREE.CylinderGeometry(0.0118, 0.0118, 0.014, 20));
-  [0.48, 0.77].forEach((yPos) => {
-    const joint = new THREE.Mesh(jointGeo, anodizedAluminumMat);
-    joint.position.y = yPos;
-    shaftGroup.add(joint);
-  });
-
-  // =========================================================================
-  // 2. FOUR INTERNAL INSULATED WIRES INSIDE HOLLOW TUBE (Sonar -> Electronics Box)
-  // =========================================================================
-  const wireGroup = new THREE.Group();
-  tiltPivot.add(wireGroup);
-
-  const wireDefs: Array<{ color: number; xOff: number; zOff: number; endX: number }> = [
-    { color: 0xef4444, xOff: -0.0032, zOff: 0.0022, endX: -0.009 }, // Red (5V)
-    { color: 0x1e293b, xOff: -0.0011, zOff: -0.0024, endX: -0.003 }, // Black (GND)
-    { color: 0x22c55e, xOff: 0.0011, zOff: 0.0022, endX: 0.003 }, // Green (TRIG D5)
-    { color: 0x38bdf8, xOff: 0.0032, zOff: -0.0022, endX: 0.009 }, // Light Blue (ECHO D6)
-  ];
-
-  wireDefs.forEach((w) => {
-    const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(w.xOff, 0.34, 0.022),
-      new THREE.Vector3(w.xOff, 0.355, 0.005),
-      new THREE.Vector3(w.xOff, 0.48, w.zOff),
-      new THREE.Vector3(w.xOff * 0.9, 0.72, w.zOff),
-      new THREE.Vector3(w.xOff, 0.88, -0.004),
-      new THREE.Vector3(w.endX, 0.935, -0.036),
-    ]);
-    const tubeGeo = trackGeo(new THREE.TubeGeometry(curve, 22, 0.00095, 6, false));
-    const tubeMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: w.color,
-        roughness: 0.48,
-        metalness: 0.06,
-      }),
-    );
-    const wireMesh = new THREE.Mesh(tubeGeo, tubeMat);
-    wireMesh.renderOrder = 1;
-    wireGroup.add(wireMesh);
-  });
-
-  // =========================================================================
-  // 3. ERGONOMIC UPPER HANDLE (y = 1.135..1.35) + NODE #5 VIBRO + NODE #6 LEDs
-  // =========================================================================
-  const handleOuterGroup = new THREE.Group();
-  handleOuterGroup.position.set(0, 1.135, 0);
-  tiltPivot.add(handleOuterGroup);
-
-  // Lower anodized transition collar
-  const handleCollarGeo = trackGeo(new THREE.CylinderGeometry(0.0155, 0.0122, 0.018, 22));
-  const handleCollar = new THREE.Mesh(handleCollarGeo, anodizedAluminumMat);
-  handleCollar.position.y = 0.009;
-  handleOuterGroup.add(handleCollar);
-
-  // Sculpted ergonomic grip body (LatheGeometry with palm swell & tapered neck)
-  const gripPoints = [
-    new THREE.Vector2(0.0152, 0.018),
-    new THREE.Vector2(0.0168, 0.032),
-    new THREE.Vector2(0.0182, 0.075),
-    new THREE.Vector2(0.0192, 0.125),
-    new THREE.Vector2(0.0186, 0.175),
-    new THREE.Vector2(0.0172, 0.200),
-    new THREE.Vector2(0.0130, 0.212),
-    new THREE.Vector2(0.0001, 0.216),
-  ];
-  const gripGeo = trackGeo(new THREE.LatheGeometry(gripPoints, 24));
-  const gripMesh = new THREE.Mesh(gripGeo, handleMaterial);
-  gripMesh.renderOrder = 2;
-  handleOuterGroup.add(gripMesh);
-
-  // Subtle ergonomic tactile rings around handle
-  const ringGeo = trackGeo(new THREE.TorusGeometry(0.0188, 0.0009, 8, 24));
-  ringGeo.rotateX(Math.PI / 2);
-  [0.065, 0.088, 0.111, 0.134, 0.157].forEach((ry) => {
-    const rMesh = new THREE.Mesh(ringGeo, matteDarkClipMat);
-    rMesh.position.y = ry;
-    handleOuterGroup.add(rMesh);
-  });
-
-  // Top metallic accent bezel & wrist lanyard eyelet
-  const capRingGeo = trackGeo(new THREE.TorusGeometry(0.014, 0.0012, 8, 22));
-  capRingGeo.rotateX(Math.PI / 2);
-  const capRing = new THREE.Mesh(capRingGeo, anodizedAluminumMat);
-  capRing.position.y = 0.206;
-  handleOuterGroup.add(capRing);
-
-  const strapLoopGeo = trackGeo(new THREE.TorusGeometry(0.006, 0.0012, 8, 16));
-  const strapLoop = new THREE.Mesh(strapLoopGeo, chromeMat);
-  strapLoop.position.set(0, 0.214, -0.013);
-  strapLoop.rotation.y = Math.PI / 2;
-  handleOuterGroup.add(strapLoop);
-
-  registerExplode(handleOuterGroup, [0, 0.06, 0]);
-
-  // --- NODE #6: 2 Turn-Signal LEDs (D2 Left Green, D3 Right Amber) + 470 Ohm Resistors ---
+  // Two turn LEDs with provisional colors. The 470 Ω resistors mount on the power board.
   const turnLedsGroup = new THREE.Group();
-  turnLedsGroup.position.set(0, 1.305, 0);
+  turnLedsGroup.position.set(0, 0.862, -0.032);
   tiltPivot.add(turnLedsGroup);
   componentGroups['turn-leds'] = turnLedsGroup;
 
@@ -422,15 +389,15 @@ export function buildArgusCane(textures: ProceduralTextureSet): CaneRig {
   );
   highlightMaterials['turn-leds'].push(leftLedMat, rightLedMat);
 
-  const ledBezelGeo = trackGeo(new THREE.CylinderGeometry(0.0056, 0.0064, 0.0045, 16));
+  const ledBezelGeo = trackGeo(new THREE.CylinderGeometry(0.0032, 0.0035, 0.0045, 16));
   ledBezelGeo.rotateX(Math.PI / 2);
-  const ledDomeGeo = trackGeo(new THREE.SphereGeometry(0.0046, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.65));
+  const ledDomeGeo = trackGeo(new THREE.SphereGeometry(0.00265, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.65));
   ledDomeGeo.rotateX(Math.PI / 2);
 
   // Left LED assembly (-X, +Z shoulder)
   const leftLedUnit = new THREE.Group();
-  leftLedUnit.position.set(-0.0145, 0.0, 0.0135);
-  leftLedUnit.rotation.y = -0.58;
+  leftLedUnit.position.x = -0.032;
+  leftLedUnit.rotation.y = -Math.PI / 2;
   leftLedUnit.add(new THREE.Mesh(ledBezelGeo, chromeMat));
   const leftDome = new THREE.Mesh(ledDomeGeo, leftLedMat);
   leftDome.position.z = 0.0012;
@@ -439,8 +406,8 @@ export function buildArgusCane(textures: ProceduralTextureSet): CaneRig {
 
   // Right LED assembly (+X, +Z shoulder)
   const rightLedUnit = new THREE.Group();
-  rightLedUnit.position.set(0.0145, 0.0, 0.0135);
-  rightLedUnit.rotation.y = 0.58;
+  rightLedUnit.position.x = 0.032;
+  rightLedUnit.rotation.y = Math.PI / 2;
   rightLedUnit.add(new THREE.Mesh(ledBezelGeo, chromeMat));
   const rightDome = new THREE.Mesh(ledDomeGeo, rightLedMat);
   rightDome.position.z = 0.0012;
@@ -451,12 +418,10 @@ export function buildArgusCane(textures: ProceduralTextureSet): CaneRig {
   const r470Left = createAxialResistor(geometries, materials, [0xeab308, 0x7c3aed, 0x92400e], chromeMat);
   r470Left.position.set(-0.0085, -0.012, 0.004);
   r470Left.rotation.z = Math.PI / 2;
-  turnLedsGroup.add(r470Left);
 
   const r470Right = createAxialResistor(geometries, materials, [0xeab308, 0x7c3aed, 0x92400e], chromeMat);
   r470Right.position.set(0.0085, -0.012, 0.004);
   r470Right.rotation.z = Math.PI / 2;
-  turnLedsGroup.add(r470Right);
 
   // Additive glow sprites for active turn signals
   const leftHaloMat = trackMat(
@@ -470,7 +435,7 @@ export function buildArgusCane(textures: ProceduralTextureSet): CaneRig {
     }),
   );
   const leftHalo = new THREE.Sprite(leftHaloMat);
-  leftHalo.position.set(-0.017, 0, 0.018);
+  leftHalo.position.x = -0.035;
   leftHalo.scale.set(0.055, 0.055, 1);
   turnLedsGroup.add(leftHalo);
 
@@ -485,17 +450,16 @@ export function buildArgusCane(textures: ProceduralTextureSet): CaneRig {
     }),
   );
   const rightHalo = new THREE.Sprite(rightHaloMat);
-  rightHalo.position.set(0.017, 0, 0.018);
+  rightHalo.position.x = 0.035;
   rightHalo.scale.set(0.055, 0.055, 1);
   turnLedsGroup.add(rightHalo);
 
   tagClickable(turnLedsGroup, 'turn-leds', interactables);
-  registerExplode(turnLedsGroup, [0, 0.11, 0.055]);
 
-  // --- NODE #5: Vibration Motor Driver (2-pin DC motor + SS8050 + 1k + 1N4007) inside handle ---
+  // The eccentric motor remains with the grip; the switching circuit mounts in the enclosure.
   const vibroGroup = new THREE.Group();
-  vibroGroup.position.set(0, 1.225, 0);
-  tiltPivot.add(vibroGroup);
+  vibroGroup.position.y = 0.112;
+  grip.add(vibroGroup);
   componentGroups['vibro-driver'] = vibroGroup;
 
   const motorBodyMat = trackMat(
@@ -516,128 +480,103 @@ export function buildArgusCane(textures: ProceduralTextureSet): CaneRig {
   const eccMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.3, metalness: 0.85 }));
   const eccGeo = trackGeo(new THREE.CylinderGeometry(0.0056, 0.0056, 0.006, 14, 1, false, 0, Math.PI * 1.25));
   const eccMesh = new THREE.Mesh(eccGeo, eccMat);
-  eccMesh.position.set(0.001, 0.0265, 0);
-  vibroGroup.add(eccMesh);
+  const motorRotor = new THREE.Group();
+  motorRotor.position.y = 0.0265;
+  eccMesh.position.x = 0.001;
+  motorRotor.add(eccMesh);
+  vibroGroup.add(motorRotor);
+  tagClickable(vibroGroup, 'vibro-driver', interactables);
 
-  // Compact driver sub-PCB below motor
+  const driverGroup = new THREE.Group();
+  componentGroups['power-board'] = driverGroup;
+
+  // Compact driver sub-PCB on the carrier
   const vibroPcbMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.5, metalness: 0.15 }));
-  highlightMaterials['vibro-driver'].push(vibroPcbMat);
+  highlightMaterials['power-board'].push(vibroPcbMat);
   const vibroPcbGeo = trackGeo(new THREE.BoxGeometry(0.014, 0.022, 0.002));
   const vibroPcb = new THREE.Mesh(vibroPcbGeo, vibroPcbMat);
   vibroPcb.position.set(0, -0.012, 0);
-  vibroGroup.add(vibroPcb);
+  driverGroup.add(vibroPcb);
 
   // SS8050 TO-92 transistor (flat D-cylinder)
   const to92Geo = trackGeo(new THREE.CylinderGeometry(0.0025, 0.0025, 0.005, 10, 1, false, 0, Math.PI));
   const ss8050 = new THREE.Mesh(to92Geo, darkIcMat);
   ss8050.position.set(-0.0032, -0.009, 0.0028);
-  vibroGroup.add(ss8050);
+  driverGroup.add(ss8050);
 
   // 1N4007 flyback diode (black cylinder with silver cathode ring)
   const diodeGeo = trackGeo(new THREE.CylinderGeometry(0.0014, 0.0014, 0.0065, 10));
   const diode = new THREE.Mesh(diodeGeo, darkIcMat);
   diode.position.set(0.0034, -0.011, 0.0026);
-  vibroGroup.add(diode);
+  driverGroup.add(diode);
   const diodeStripeGeo = trackGeo(new THREE.CylinderGeometry(0.00146, 0.00146, 0.0012, 10));
   const diodeStripe = new THREE.Mesh(diodeStripeGeo, chromeMat);
   diodeStripe.position.set(0.0034, -0.009, 0.0026);
-  vibroGroup.add(diodeStripe);
+  driverGroup.add(diodeStripe);
 
   // 1 kOhm base resistor (Brown-Black-Red)
   const r1kVibro = createAxialResistor(geometries, materials, [0x92400e, 0x111827, 0xdc2626], chromeMat);
   r1kVibro.position.set(0, -0.018, 0.0024);
-  vibroGroup.add(r1kVibro);
+  driverGroup.add(r1kVibro);
 
-  const vibroBaseLocalPos = vibroGroup.position.clone();
-  tagClickable(vibroGroup, 'vibro-driver', interactables);
-  registerExplode(vibroGroup, [0.095, 0.055, 0]);
+  tagClickable(driverGroup, 'power-board', interactables);
 
-  // =========================================================================
-  // 4. COMPACT 3D-PRINTED ELECTRONICS BOX (Upper Third, Rear -Z, y = 0.83..1.05)
-  // =========================================================================
   const boxMainGroup = new THREE.Group();
-  boxMainGroup.position.set(0, 0.94, -0.044);
+  boxMainGroup.position.set(0, mm(boxY), -0.017);
   tiltPivot.add(boxMainGroup);
+  panel(boxMainGroup, enclosureMat, 62, 165, 2.5, [0, 0, -2.5],
+    [[0, powerFeed - boxY, 9, 10], [0, sonarFeed - boxY, 9, 10]], 3);
 
-  // Main chassis shell (beveled ExtrudeGeometry)
-  const boxShape = createRoundedRectShape(0.058, 0.185, 0.011);
-  const boxBaseGeo = trackGeo(
-    new THREE.ExtrudeGeometry(boxShape, {
-      depth: 0.042,
-      bevelEnabled: true,
-      bevelThickness: 0.004,
-      bevelSize: 0.003,
-      bevelSegments: 2,
-      curveSegments: 8,
-    }),
-  );
-  boxBaseGeo.center();
-  const boxBaseMesh = new THREE.Mesh(boxBaseGeo, enclosureMat);
-  boxBaseMesh.renderOrder = 3;
-  boxMainGroup.add(boxBaseMesh);
+  for (const side of [-1, 1]) {
+    const holes: Array<[number, number, number, number]> = [[1, 862 - boxY, 6.4, 6.4]];
+    if (side === 1) holes.push([3, 947 - boxY, 9, 14]);
+    panel(boxMainGroup, enclosureMat, 27, 165, 2.5, [side === 1 ? 31 : -28.5, 0, -16],
+      holes).rotation.y = -Math.PI / 2;
+    clamp(shaftGroup, boxY + side * 72, 14, -1);
+    block(boxMainGroup, enclosureMat, [57, 2.5, 27], [0, side * 81.25, -16]);
+  }
 
-  // Two clean shaft-clamping collars securing box to cane tube
-  const clampGeo = trackGeo(new THREE.CylinderGeometry(0.0145, 0.0145, 0.018, 18));
-  [-0.068, 0.068].forEach((cy) => {
-    const clamp = new THREE.Mesh(clampGeo, matteDarkClipMat);
-    clamp.position.set(0, cy, 0.044);
-    boxMainGroup.add(clamp);
-  });
-
-  // Removable translucent rear cover with visible USB-C port cutout frame
   const boxCoverGroup = new THREE.Group();
-  boxCoverGroup.position.set(0, 0.94, -0.070);
+  boxCoverGroup.position.set(0, mm(boxY), -0.049);
   tiltPivot.add(boxCoverGroup);
+  panel(boxCoverGroup, coverMaterial, 62, 165, 2.5, [0, 0, 0], [], 3).renderOrder = 4;
+  for (const x of [-26, 26]) for (const y of [-76, 76]) {
+    block(boxCoverGroup, chromeMat, [3, 3, 1], [x, y, 0]);
+  }
+  registerExplode(boxCoverGroup, [0, 0, -0.18]);
 
-  const coverShape = createRoundedRectShape(0.056, 0.182, 0.010);
-  // USB-C cutout near bottom of rear cover
-  const usbHole = new THREE.Path();
-  const uw = 0.013;
-  const uh = 0.0062;
-  const uy = -0.072;
-  usbHole.moveTo(-uw / 2 + 0.002, uy - uh / 2);
-  usbHole.lineTo(uw / 2 - 0.002, uy - uh / 2);
-  usbHole.quadraticCurveTo(uw / 2, uy - uh / 2, uw / 2, uy);
-  usbHole.quadraticCurveTo(uw / 2, uy + uh / 2, uw / 2 - 0.002, uy + uh / 2);
-  usbHole.lineTo(-uw / 2 + 0.002, uy + uh / 2);
-  usbHole.quadraticCurveTo(-uw / 2, uy + uh / 2, -uw / 2, uy);
-  usbHole.quadraticCurveTo(-uw / 2, uy - uh / 2, -uw / 2 + 0.002, uy - uh / 2);
-  coverShape.holes.push(usbHole);
-
-  const coverGeo = trackGeo(
-    new THREE.ExtrudeGeometry(coverShape, {
-      depth: 0.005,
-      bevelEnabled: true,
-      bevelThickness: 0.002,
-      bevelSize: 0.002,
-      bevelSegments: 2,
-      curveSegments: 8,
-    }),
-  );
-  coverGeo.center();
-  const coverMesh = new THREE.Mesh(coverGeo, coverMaterial);
-  coverMesh.renderOrder = 4;
-  boxCoverGroup.add(coverMesh);
-
-  // Recessed dark bezel framing the open USB-C cutout without blocking the port
-  const usbTopBotGeo = trackGeo(new THREE.BoxGeometry(0.0155, 0.0014, 0.0055));
-  const usbSideGeo = trackGeo(new THREE.BoxGeometry(0.0016, 0.0072, 0.0055));
-  const usbTop = new THREE.Mesh(usbTopBotGeo, darkIcMat);
-  usbTop.position.set(0, -0.0686, -0.001);
-  const usbBot = new THREE.Mesh(usbTopBotGeo, darkIcMat);
-  usbBot.position.set(0, -0.0754, -0.001);
-  const usbLeft = new THREE.Mesh(usbSideGeo, darkIcMat);
-  usbLeft.position.set(-0.0072, -0.072, -0.001);
-  const usbRight = new THREE.Mesh(usbSideGeo, darkIcMat);
-  usbRight.position.set(0.0072, -0.072, -0.001);
-  boxCoverGroup.add(usbTop, usbBot, usbLeft, usbRight);
-
-  registerExplode(boxCoverGroup, [0, 0, -0.155]);
+  const logicBoard = new THREE.Group();
+  const powerBoard = new THREE.Group();
+  const carrierMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x155e63, roughness: 0.54 }));
+  for (const [board, y] of [[logicBoard, 940.5], [powerBoard, 864.5]] as const) {
+    board.position.set(0, mm(y), -0.0255);
+    tiltPivot.add(board);
+    const carrier = block(board, carrierMat, [50, 70, 1.6], [0, 0, 0]);
+    tagClickable(carrier, board === logicBoard ? 'arduino-nano' : 'power-board', interactables);
+    for (const x of [-22, 22]) for (const dy of [-32, 32]) {
+      sleeve(boxMainGroup, chromeMat, 1.45, 2.3, 5, [x, y - boxY + dy, -5]).rotation.x = Math.PI / 2;
+      block(board, chromeMat, [3, 3, 0.6], [x, dy, -1.05]);
+    }
+  }
+  registerExplode(logicBoard, [-0.022, 0.048, -0.088]);
+  registerExplode(powerBoard, [0.022, -0.041, -0.088]);
+  powerBoard.add(driverGroup);
+  driverGroup.position.set(0, 0.009, -0.005);
+  driverGroup.rotation.y = Math.PI;
+  for (const [resistor, x] of [[r470Left, -15], [r470Right, 15]] as const) {
+    resistor.position.set(mm(x), -0.009, -0.002);
+    powerBoard.add(resistor);
+  }
+  for (const x of [-5, 5]) block(driverGroup, chromeMat, [1.5, 14, 4.1], [x, -11, -2.1]);
+  const filterCap = sleeve(powerBoard, darkIcMat, 0, 3.3, 6.5, [-10, 20, -4.05]);
+  filterCap.rotation.x = Math.PI / 2;
+  sleeve(powerBoard, chromeMat, 0, 3.1, 0.45, [-10, 20, -7.52]).rotation.x = Math.PI / 2;
 
   // --- NODE #1: Arduino Nano Type-C (Top center inside box) ---
   const arduinoGroup = new THREE.Group();
-  arduinoGroup.position.set(-0.011, 0.992, -0.048);
-  tiltPivot.add(arduinoGroup);
+  arduinoGroup.position.set(0.00725, 0.0065, -0.0045);
+  arduinoGroup.rotation.z = -Math.PI / 2;
+  logicBoard.add(arduinoGroup);
   componentGroups['arduino-nano'] = arduinoGroup;
 
   const arduinoPcbMat = trackMat(
@@ -650,7 +589,7 @@ export function buildArgusCane(textures: ProceduralTextureSet): CaneRig {
   );
   highlightMaterials['arduino-nano'].push(arduinoPcbMat);
 
-  const arduinoPcbGeo = trackGeo(new THREE.BoxGeometry(0.0185, 0.045, 0.0022));
+  const arduinoPcbGeo = trackGeo(new THREE.BoxGeometry(0.0185, 0.039, 0.0022));
   arduinoGroup.add(new THREE.Mesh(arduinoPcbGeo, arduinoPcbMat));
 
   // ATmega328P QFP-32 rotated 45 deg
@@ -660,11 +599,12 @@ export function buildArgusCane(textures: ProceduralTextureSet): CaneRig {
   mcu.rotation.z = Math.PI / 4;
   arduinoGroup.add(mcu);
 
-  // USB-C silver metal shell at top edge
-  const usbcGeo = trackGeo(new THREE.BoxGeometry(0.0092, 0.0075, 0.0034));
-  const usbc = new THREE.Mesh(usbcGeo, chromeMat);
-  usbc.position.set(0, 0.020, -0.0024);
-  arduinoGroup.add(usbc);
+  // Model the hollow shell at the edge opening.
+  for (const side of [-1, 1]) {
+    block(arduinoGroup, chromeMat, [9.2, 7, 0.55], [0, 19.75, -2.4 + side * 1.55]);
+    block(arduinoGroup, chromeMat, [0.55, 7, 2.6], [side * 4.4, 19.75, -2.4]);
+  }
+  block(arduinoGroup, darkIcMat, [8.2, 1, 2.5], [0, 16.4, -2.4]);
 
   // Tactile reset button
   const resetGeo = trackGeo(new THREE.CylinderGeometry(0.0016, 0.0016, 0.0016, 10));
@@ -692,12 +632,11 @@ export function buildArgusCane(textures: ProceduralTextureSet): CaneRig {
   arduinoGroup.add(nanoPins);
 
   tagClickable(arduinoGroup, 'arduino-nano', interactables);
-  registerExplode(arduinoGroup, [-0.055, 0.048, -0.088]);
 
-  // --- NODE #2: 18650 Battery Shield V3 + 18650 Cell (Right/Center inside box) ---
+  // Power tray inside the grip
   const batteryGroup = new THREE.Group();
-  batteryGroup.position.set(0.013, 0.938, -0.044);
-  tiltPivot.add(batteryGroup);
+  batteryGroup.position.y = 0.059;
+  grip.add(batteryGroup);
   componentGroups['battery-shield'] = batteryGroup;
 
   const shieldPcbMat = trackMat(
@@ -718,9 +657,9 @@ export function buildArgusCane(textures: ProceduralTextureSet): CaneRig {
   highlightMaterials['battery-shield'].push(shieldPcbMat, batteryCellMat);
 
   // Shield V3 backing PCB
-  const shieldPcbGeo = trackGeo(new THREE.BoxGeometry(0.026, 0.092, 0.0022));
+  const shieldPcbGeo = trackGeo(new THREE.BoxGeometry(0.029, 0.098, 0.0016));
   const shieldPcb = new THREE.Mesh(shieldPcbGeo, shieldPcbMat);
-  shieldPcb.position.set(0, 0, 0.010);
+  shieldPcb.position.z = 0.011;
   batteryGroup.add(shieldPcb);
 
   // Battery holder cradle clips (top and bottom)
@@ -742,25 +681,33 @@ export function buildArgusCane(textures: ProceduralTextureSet): CaneRig {
   posTerm.position.y = 0.0335;
   batteryGroup.add(posTerm);
 
-  // Shield USB-C charging port at bottom edge aligned with enclosure cutout
-  const chargePortGeo = trackGeo(new THREE.BoxGeometry(0.010, 0.006, 0.0045));
-  const chargePort = new THREE.Mesh(chargePortGeo, chromeMat);
-  chargePort.position.set(-0.013, -0.070, -0.014);
-  batteryGroup.add(chargePort);
+  const chargeSocket = new THREE.Group();
+  grip.add(chargeSocket);
+  for (const side of [-1, 1]) {
+    block(chargeSocket, chromeMat, [9, 5, 0.6], [0, 174, side * 1.45]);
+    block(chargeSocket, chromeMat, [0.6, 5, 2.3], [side * 4.3, 174, 0]);
+  }
+  block(chargeSocket, darkIcMat, [8, 0.8, 2.3], [0, 171.1, 0]);
+  block(grip, darkIcMat, [2.6, 12, 9], [18.8, 19, 0]);
+  block(grip, chromeMat, [6, 2.4, 2.4], [21.3, 20, 0]).rotation.z = 0.30;
+  tagClickable(chargeSocket, 'battery-shield', interactables);
 
   // 5V boost inductor cube
   const inductorGeo = trackGeo(new THREE.BoxGeometry(0.0065, 0.0065, 0.004));
   const inductor = new THREE.Mesh(inductorGeo, darkIcMat);
   inductor.position.set(0, -0.043, 0.006);
   batteryGroup.add(inductor);
+  for (const x of [-15.5, 15.5]) block(batteryGroup, anodizedAluminumMat, [2, 94, 3], [x, 0, 12.5]);
+  const motorBand = sleeve(grip, anodizedAluminumMat, 6.2, 7.2, 5, [0, 124, 0]);
+  motorBand.rotation.y = Math.PI / 6;
+  block(grip, matteDarkClipMat, [15, 5, 8], [0, 124, 9.5]);
 
   tagClickable(batteryGroup, 'battery-shield', interactables);
-  registerExplode(batteryGroup, [0.088, 0.0, -0.052]);
 
-  // --- NODE #3: MPU6050 (GY-521) (Lower-left inside box) ---
+  // MPU6050 with a marked roll axis on the logic board.
   const mpuGroup = new THREE.Group();
-  mpuGroup.position.set(-0.013, 0.928, -0.050);
-  tiltPivot.add(mpuGroup);
+  mpuGroup.position.set(0.013, -0.020, -0.004);
+  logicBoard.add(mpuGroup);
   componentGroups['mpu6050'] = mpuGroup;
 
   const mpuPcbMat = trackMat(
@@ -793,13 +740,16 @@ export function buildArgusCane(textures: ProceduralTextureSet): CaneRig {
   mpuPins.computeBoundingSphere();
   mpuGroup.add(mpuPins);
 
+  const rollAxis = block(mpuGroup, chromeMat, [9, 0.55, 0.22], [0, 7, -1.15]);
+  const arrowTip = block(mpuGroup, chromeMat, [2.4, 0.55, 0.22], [3.7, 7.7, -1.15]);
+  arrowTip.rotation.z = -Math.PI / 4;
+  rollAxis.userData.axis = 'X';
   tagClickable(mpuGroup, 'mpu6050', interactables);
-  registerExplode(mpuGroup, [-0.105, -0.012, -0.068]);
 
-  // --- NODE #4: HC-05 Bluetooth + 1k/2k Voltage Divider (Bottom-left inside box) ---
+  // HC-05 and its RXD divider on the logic board.
   const hc05Group = new THREE.Group();
-  hc05Group.position.set(-0.011, 0.884, -0.049);
-  tiltPivot.add(hc05Group);
+  hc05Group.position.set(-0.012, -0.006, -0.004);
+  logicBoard.add(hc05Group);
   componentGroups['hc05-bt'] = hc05Group;
 
   const hc05PcbMat = trackMat(
@@ -831,45 +781,39 @@ export function buildArgusCane(textures: ProceduralTextureSet): CaneRig {
   hc05Group.add(r2kBt);
 
   tagClickable(hc05Group, 'hc05-bt', interactables);
-  registerExplode(hc05Group, [-0.072, -0.068, -0.095]);
 
   // =========================================================================
   // 5. NODE #8: 3D SMARTPHONE CLIP + SMARTPHONE (EYES-FREE UI) + WIRELESS EARBUDS
   // =========================================================================
   const phoneAssemblyGroup = new THREE.Group();
-  phoneAssemblyGroup.position.set(0, 1.035, 0.056);
+  phoneAssemblyGroup.position.set(0, 0.770, 0.086);
+  const phonePitch = -THREE.MathUtils.degToRad(55);
   tiltPivot.add(phoneAssemblyGroup);
   componentGroups['phone-clip'] = phoneAssemblyGroup;
 
   // 3D-printed shaft clamp & angled bracket
-  const phoneClampRingGeo = trackGeo(new THREE.CylinderGeometry(0.015, 0.015, 0.032, 20));
-  const phoneClampRing = new THREE.Mesh(phoneClampRingGeo, matteDarkClipMat);
-  phoneClampRing.position.set(0, -0.012, -0.056);
-  phoneAssemblyGroup.add(phoneClampRing);
+  clamp(shaftGroup, 770, 50, 1);
+  sleeve(phoneAssemblyGroup, anodizedAluminumMat, 1.6, 7, 17, [0, 0, -61]).rotation.z = Math.PI / 2;
+  block(phoneAssemblyGroup, chromeMat, [20, 3, 3], [0, 0, -61]);
+  block(phoneAssemblyGroup, matteDarkClipMat, [16, 12, 55], [0, 0, -33]);
 
-  const armGeo = trackGeo(new THREE.BoxGeometry(0.016, 0.018, 0.052));
-  const arm = new THREE.Mesh(armGeo, matteDarkClipMat);
-  arm.position.set(0, -0.010, -0.028);
-  phoneAssemblyGroup.add(arm);
-
-  // Cradle jaws gripping smartphone edges
   const cradleBackGeo = trackGeo(new THREE.BoxGeometry(0.084, 0.036, 0.007));
   const cradleBack = new THREE.Mesh(cradleBackGeo, matteDarkClipMat);
   cradleBack.position.set(0, -0.004, -0.006);
-  cradleBack.rotation.x = -0.32;
+  cradleBack.rotation.x = phonePitch;
   phoneAssemblyGroup.add(cradleBack);
 
   const jawGeo = trackGeo(new THREE.BoxGeometry(0.006, 0.036, 0.018));
   [-0.041, 0.041].forEach((jx) => {
     const jaw = new THREE.Mesh(jawGeo, matteDarkClipMat);
     jaw.position.set(jx, -0.004, 0.001);
-    jaw.rotation.x = -0.32;
+    jaw.rotation.x = phonePitch;
     phoneAssemblyGroup.add(jaw);
   });
 
-  // Modern Android Smartphone tilted ~18 deg up for comfortable sight & forward camera
+  // The rear camera points slightly down when the cane is pitched forward in use.
   const phoneTiltGroup = new THREE.Group();
-  phoneTiltGroup.rotation.x = -0.32;
+  phoneTiltGroup.rotation.x = phonePitch;
   phoneTiltGroup.position.set(0, 0.010, 0.004);
   phoneAssemblyGroup.add(phoneTiltGroup);
 
@@ -987,7 +931,6 @@ export function buildArgusCane(textures: ProceduralTextureSet): CaneRig {
   linkLine.computeLineDistances();
   phoneAssemblyGroup.add(linkLine);
 
-  const earbudsBaseLocalPos = earbudsGroup.position.clone();
   tagClickable(phoneAssemblyGroup, 'phone-clip', interactables);
   registerExplode(phoneAssemblyGroup, [0, 0.02, 0.095]);
 
@@ -995,42 +938,43 @@ export function buildArgusCane(textures: ProceduralTextureSet): CaneRig {
   // 6. NODE #7: LOWER CLIP-ON SONAR MODULE (HC-SR04 / RCWL-9610A) + WAVES
   // =========================================================================
   const sonarGroup = new THREE.Group();
-  sonarGroup.position.set(0, 0.345, 0.024);
+  sonarGroup.position.set(0, 0.110, -0.034);
+  sonarGroup.rotation.set(Math.PI / 4, Math.PI, 0, 'YXZ');
   tiltPivot.add(sonarGroup);
   componentGroups['sonar-module'] = sonarGroup;
 
-  // Clip sleeve hugging the lower red reflective shaft zone
-  const sonarClipGeo = trackGeo(new THREE.CylinderGeometry(0.0146, 0.0146, 0.044, 18));
-  const sonarClip = new THREE.Mesh(sonarClipGeo, sonarShellMaterial);
-  sonarClip.position.set(0, 0, -0.024);
-  sonarGroup.add(sonarClip);
-
-  // Streamlined pill/cylindrical outer sonar pod
-  const podShape = createRoundedRectShape(0.056, 0.029, 0.014);
-  const podGeo = trackGeo(
-    new THREE.ExtrudeGeometry(podShape, {
-      depth: 0.022,
-      bevelEnabled: true,
-      bevelThickness: 0.0035,
-      bevelSize: 0.003,
-      bevelSegments: 2,
-      curveSegments: 10,
-    }),
-  );
-  podGeo.center();
-  const podMesh = new THREE.Mesh(podGeo, sonarShellMaterial);
-  podMesh.renderOrder = 3;
-  sonarGroup.add(podMesh);
+  // Lower bracket stays on the tube. The pod unplugs at its rear cable entry.
+  clamp(shaftGroup, 75, 10, -1);
+  clamp(shaftGroup, 135, 10, -1);
+  block(shaftGroup, matteDarkClipMat, [4, 70, 3], [-10, 105, -16]);
+  block(shaftGroup, matteDarkClipMat, [4, 70, 3], [10, 105, -16]);
+  block(shaftGroup, matteDarkClipMat, [22, 11, 14], [0, 120, -22]).rotation.x = -0.55;
+  const sonarCover = new THREE.Group();
+  sonarGroup.add(sonarCover);
+  for (const x of [-24, 24]) block(sonarGroup, sonarShellMaterial, [2, 24, 19], [x, 0, 8]);
+  for (const y of [-11, 11]) block(sonarGroup, sonarShellMaterial, [46, 2, 19], [0, y, 8]);
+  panel(sonarGroup, sonarShellMaterial, 46, 20, 2, [0, 0, -2], [[0, -6, 9, 5]], 2);
+  const face = createRoundedRectShape(0.050, 0.024, 0.004);
+  for (const x of [-0.013, 0.013]) {
+    const opening = new THREE.Path();
+    opening.absarc(x, 0, 0.008, 0, 2 * Math.PI, true);
+    face.holes.push(opening);
+  }
+  const faceMesh = new THREE.Mesh(trackGeo(new THREE.ExtrudeGeometry(face,
+    { depth: 0.002, bevelEnabled: false, curveSegments: 18 })), sonarShellMaterial);
+  faceMesh.position.z = 0.017;
+  sonarCover.add(faceMesh);
+  registerExplode(sonarCover, [0, 0, 0.045]);
 
   // Internal blue HC-SR04 / RCWL-9610A PCB (visible in X-Ray & behind transducers)
   const sonarPcbMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.42, metalness: 0.14 }));
   highlightMaterials['sonar-module'].push(sonarPcbMat, sonarShellMaterial);
-  const sonarPcbGeo = trackGeo(new THREE.BoxGeometry(0.046, 0.021, 0.002));
+  const sonarPcbGeo = trackGeo(new THREE.BoxGeometry(0.045, 0.020, 0.002));
   const sonarPcb = new THREE.Mesh(sonarPcbGeo, sonarPcbMat);
   sonarPcb.position.set(0, 0, 0.002);
   sonarGroup.add(sonarPcb);
 
-  // Two brushed metallic ultrasonic transducer "eyes" facing forward (+Z)
+  // The transducers point along the pod's local +Z.
   const sonarChromeMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xe2e8f0,
@@ -1038,7 +982,7 @@ export function buildArgusCane(textures: ProceduralTextureSet): CaneRig {
       metalness: 0.9,
     }),
   );
-  const eyeShellGeo = trackGeo(new THREE.CylinderGeometry(0.0092, 0.0092, 0.013, 20));
+  const eyeShellGeo = trackGeo(new THREE.CylinderGeometry(0.00785, 0.00785, 0.013, 20));
   eyeShellGeo.rotateX(Math.PI / 2);
   const eyeMeshGeo = trackGeo(new THREE.CircleGeometry(0.0076, 20));
   const eyeMeshMat = trackMat(
@@ -1051,17 +995,17 @@ export function buildArgusCane(textures: ProceduralTextureSet): CaneRig {
   );
   highlightMaterials['sonar-module'].push(sonarChromeMat);
 
-  [-0.0145, 0.0145].forEach((ex) => {
+  [-0.013, 0.013].forEach((ex) => {
     const eyeCan = new THREE.Mesh(eyeShellGeo, sonarChromeMat);
-    eyeCan.position.set(ex, 0, 0.0155);
+    eyeCan.position.set(ex, 0, 0.0105);
     sonarGroup.add(eyeCan);
 
     const grille = new THREE.Mesh(eyeMeshGeo, eyeMeshMat);
-    grille.position.set(ex, 0, 0.0222);
+    grille.position.set(ex, 0, 0.01715);
     sonarGroup.add(grille);
   });
 
-  // Concentric translucent sonar wave rings emitted along +Z when obstacle < 60 cm
+  // Concentric wave rings travel along the pod's local +Z.
   const sonarWaves: SonarWaveRing[] = [];
   const waveRingGeo = trackGeo(new THREE.RingGeometry(0.022, 0.0265, 28));
   for (let i = 0; i < 4; i++) {
@@ -1086,22 +1030,152 @@ export function buildArgusCane(textures: ProceduralTextureSet): CaneRig {
   }
 
   tagClickable(sonarGroup, 'sonar-module', interactables);
-  registerExplode(sonarGroup, [0, 0, 0.072]);
+  registerExplode(sonarGroup, [0, 0.015, -0.088]);
+
+  // Connector pairs are coincident when assembled. Each half and its cable are
+  // built in the coordinates of the part that carries them during disassembly.
+  type Point = [number, number, number];
+  const powerColors = [0xef4444, 0x1e293b, 0xf59e0b, 0xa855f7];
+  const sonarColors = [0xef4444, 0x1e293b, 0x22c55e, 0x38bdf8];
+  const cableMaterials = new Map<number, THREE.MeshStandardMaterial>();
+  tiltPivot.updateMatrixWorld(true);
+
+  function localPoint(parent: THREE.Object3D, point: Point) {
+    return parent.worldToLocal(new THREE.Vector3(...point.map(mm) as Point));
+  }
+
+  function worldPoint(parent: THREE.Object3D, point: Point): Point {
+    const vector = parent.localToWorld(new THREE.Vector3(...point.map(mm) as Point));
+    return vector.multiplyScalar(1000).toArray();
+  }
+
+  function line(parent: THREE.Object3D, color: number, points: Point[]) {
+    let material = cableMaterials.get(color);
+    if (!material) {
+      material = trackMat(new THREE.MeshStandardMaterial({ color, roughness: 0.52 }));
+      cableMaterials.set(color, material);
+    }
+    const vertices = points.map((point) => localPoint(parent, point));
+    // Straight channels preserve the clearance at the tube and box openings.
+    const curve = new THREE.CurvePath<THREE.Vector3>();
+    for (let index = 1; index < vertices.length; index++) {
+      curve.add(new THREE.LineCurve3(vertices[index - 1], vertices[index]));
+    }
+    parent.add(new THREE.Mesh(trackGeo(new THREE.TubeGeometry(curve, points.length * 7, 0.00047, 5)), material));
+  }
+
+  function contact(parent: THREE.Object3D, at: Point, axis: 1 | 2, side: -1 | 1, count = 4) {
+    const center = [...at] as Point;
+    center[axis] += side * 1.35;
+    const size: Point = [count * 1.32 + 2, 3.8, 3.8];
+    size[axis] = 2.7;
+    const local = localPoint(parent, center).multiplyScalar(1000).toArray();
+    const body = block(parent, darkIcMat, size, local);
+    body.quaternion.copy(parent.getWorldQuaternion(new THREE.Quaternion()).invert());
+    body.name = 'Разъём жгута';
+    for (let index = 0; index < count; index++) {
+      const pin = [...at] as Point;
+      pin[0] += (index - (count - 1) / 2) * 1.32;
+      block(parent, goldPinMat, [0.74, 0.74, 0.74], localPoint(parent, pin).multiplyScalar(1000).toArray());
+    }
+  }
+
+  function bundle(parent: THREE.Object3D, colors: number[], route: Point[]) {
+    colors.forEach((color, index) => {
+      const offset = (index - (colors.length - 1) / 2) * 1.32;
+      line(parent, color, route.map(([x, y, z]) => [x + offset, y, z]));
+    });
+  }
+
+  const gripPlug: Point = [0, 1043, 0];
+  const powerPlug: Point = [0, powerFeed, -23];
+  const sonarPlug: Point = [0, sonarFeed, -23];
+  const podPlug = worldPoint(sonarGroup, [0, -6, -2.5]);
+  const logicPlug: Point = [13, 902.5, -31.5];
+  const ledPlug: Point = [0, 857, -32.5];
+
+  contact(grip, gripPlug, 1, 1);
+  contact(shaftGroup, gripPlug, 1, -1);
+  contact(shaftGroup, powerPlug, 2, 1);
+  contact(powerBoard, powerPlug, 2, -1);
+  contact(shaftGroup, sonarPlug, 2, 1);
+  contact(powerBoard, sonarPlug, 2, -1);
+  contact(shaftGroup, podPlug, 2, 1);
+  contact(sonarGroup, podPlug, 2, -1);
+  contact(logicBoard, logicPlug, 1, 1, 6);
+  contact(powerBoard, logicPlug, 1, -1, 6);
+  contact(turnLedsGroup, ledPlug, 2, -1);
+  contact(powerBoard, ledPlug, 2, 1);
+
+  bundle(shaftGroup, powerColors, [gripPlug, [0, 959, 0], [0, powerFeed, -3], powerPlug]);
+  bundle(shaftGroup, sonarColors, [podPlug, [0, lowerFeed, -17], [0, lowerFeed, -3], [0, 114, 0],
+    [0, 835, 0], [0, sonarFeed, -3], sonarPlug]);
+  bundle(sonarGroup, sonarColors, [podPlug, worldPoint(sonarGroup, [0, -6, 1])]);
+  for (let index = 0; index < sonarColors.length; index++) {
+    block(sonarGroup, goldPinMat, [0.8, 1.8, 1.3], [(1.5 - index) * 1.32, -6, 1]);
+  }
+
+  bundle(powerBoard, powerColors, [powerPlug, [0, powerFeed, -23.2], [0, 923, -23.2],
+    [0, 895, -29], [0, 884, -31.5]]);
+  bundle(powerBoard, sonarColors, [sonarPlug, [0, 841, -29.5], [0, 846, -31.5]]);
+  bundle(powerBoard, [0xef4444, 0x1e293b, 0xf59e0b, 0xa855f7, 0x22c55e, 0x38bdf8],
+    [logicPlug, [13, 888, -31.5]]);
+  bundle(logicBoard, [0xef4444, 0x1e293b, 0xf59e0b, 0xa855f7, 0x22c55e, 0x38bdf8],
+    [logicPlug, [13, 912, -31.5]]);
+  for (const [parent, y, x, count] of [[powerBoard, 884, 0, 4], [powerBoard, 846, 0, 4],
+    [powerBoard, 888, 13, 6], [logicBoard, 912, 13, 6], [powerBoard, 855, 0, 4]] as const) {
+    contact(parent, [x, y, -31.5], 2, 1, count);
+  }
+
+  // Shield pads and motor tabs are local to the handle. The switch carries +5 V.
+  const shieldPads: Point = [0, 1063, 11.8];
+  const switchPads: Point = [17.5, 1039, 0];
+  const motorTabs: Point = [0, 1133, 0];
+  contact(batteryGroup, shieldPads, 2, 1, 3);
+  contact(grip, switchPads, 1, 1, 2);
+  contact(vibroGroup, motorTabs, 1, 1, 2);
+  line(grip, powerColors[0], [[-1.98, 1043, 0], [-2, 1045, -13], [10, 1047, -13],
+    [16, 1044, -5], [16.84, 1039, 0]]);
+  line(grip, powerColors[0], [[18.16, 1039, 0], [16, 1054, 12], [0, 1062, 14], [-1.32, 1063, 11.8]]);
+  line(grip, powerColors[0], [[18.16, 1039, 0], [15.5, 1052, -12], [11.5, 1122, -6], [-0.66, 1133, 0]]);
+  line(grip, powerColors[1], [[-0.66, 1043, 0], [-0.66, 1047, 12.5], [0, 1063, 11.8]]);
+  line(grip, powerColors[2], [[0.66, 1043, 0], [0.66, 1048, 13.5], [1.32, 1063, 11.8]]);
+  line(grip, powerColors[3], [[1.98, 1043, 0], [12, 1050, -12], [10, 1123, -7], [0.66, 1133, 0]]);
+  contact(chargeSocket, [0, 1191, 0], 1, 1, 2);
+  line(grip, powerColors[0], [[-0.66, 1191, 0], [-9, 1180, 4], [-9, 1131, 5], [-10, 1125, 11.8]]);
+  line(grip, powerColors[1], [[0.66, 1191, 0], [-8, 1180, 5], [-8, 1131, 6], [-8.68, 1125, 11.8]]);
+  contact(batteryGroup, [-9.34, 1125, 11.8], 2, 1, 2);
+
+  for (const side of [-1, 1]) {
+    const signalColor = side === -1 ? 0x22c55e : 0xf59e0b;
+    const signalPin = side === -1 ? -1.98 : 0.66;
+    line(turnLedsGroup, signalColor, [[signalPin, 857, -32.5], [side * 10, 856, -31],
+      [side * 19, 860, -31], [side * 29.8, 862, -31]]);
+    line(turnLedsGroup, 0x1e293b, [[signalPin + 1.32, 857, -32.5], [side * 10, 858, -33],
+      [side * 19, 861, -33], [side * 29.8, 862, -33]]);
+    block(turnLedsGroup, goldPinMat, [1.8, 0.8, 0.8], [side * 29.6, 0, 1]);
+    block(turnLedsGroup, goldPinMat, [1.8, 0.8, 0.8], [side * 29.6, 0, -1]);
+  }
+  bundle(powerBoard, [0x22c55e, 0x1e293b, 0xf59e0b, 0x1e293b],
+    [ledPlug, [0, 855, -31.5]]);
 
   return {
     root,
     tiltPivot,
     explodableParts,
+    assembledPickTargets: [...new Set([
+      ...interactables,
+      ...boxMainGroup.children,
+      ...boxCoverGroup.children,
+      ...grip.children.filter((child) => child instanceof THREE.Mesh),
+      ...batteryLid.children,
+    ])],
     shellMaterials: [enclosureMat, redBandMat],
     coverMaterial,
     shaftMaterial,
     handleMaterial,
     sonarShellMaterial,
-    wireGroup,
-    vibroGroup,
-    vibroBaseLocalPos,
-    earbudsGroup,
-    earbudsBaseLocalPos,
+    motorRotor,
     leftLedMat,
     rightLedMat,
     leftHalo,

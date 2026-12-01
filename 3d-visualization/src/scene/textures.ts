@@ -101,7 +101,7 @@ function renderPhoneUI(canvas: HTMLCanvasElement, state: PhoneScreenState) {
     ctx.fillStyle = '#38bdf8';
     ctx.font = '600 20px "JetBrains Mono", monospace';
     ctx.textAlign = 'left';
-    ctx.fillText(`СОНАР · ${state.distanceCm} СМ`, 46, bannerY + 44);
+    ctx.fillText(state.distanceCm < 0 ? 'СОНАР · НЕТ ЭХА' : `СОНАР · ${state.distanceCm} СМ`, 46, bannerY + 44);
 
     ctx.fillStyle = '#f8fafc';
     ctx.font = '600 28px "Plus Jakarta Sans", sans-serif';
@@ -313,7 +313,7 @@ function createBatteryWrapMap(maxAnisotropy: number): THREE.CanvasTexture {
 
   ctx.fillStyle = '#e0f2fe';
   ctx.font = '500 24px "JetBrains Mono", monospace';
-  ctx.fillText('3000mAh Li-Ion  +  -', 256, 156);
+  ctx.fillText('18650 Li-Ion  +  -', 256, 156);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;

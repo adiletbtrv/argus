@@ -1,7 +1,8 @@
+import { useState } from 'react';
 import { Layers, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import {
-  computeSonarState,
-  formatTelemetryPacket,
+  type CaneSimulation,
+  type SensorInputs,
   MAX_DISTANCE_CM,
   MIN_DISTANCE_CM,
   type TiltDirection,
@@ -13,10 +14,10 @@ export interface ControlDockProps {
   onChangeViewMode: (mode: ViewMode) => void;
   simulatorOpen: boolean;
   onToggleSimulator: () => void;
-  distanceCm: number;
-  onChangeDistance: (val: number) => void;
-  tiltDirection: TiltDirection;
-  onChangeTilt: (dir: TiltDirection) => void;
+  simulation: CaneSimulation;
+  workingGrip: boolean;
+  onChangeWorkingGrip: (active: boolean) => void;
+  onChangeSensors: (inputs: Partial<SensorInputs>) => void;
   hasSelection: boolean;
   onResetCamera: () => void;
   onOpenMobileNodes: () => void;
@@ -39,23 +40,25 @@ export function ControlDock({
   onChangeViewMode,
   simulatorOpen,
   onToggleSimulator,
-  distanceCm,
-  onChangeDistance,
-  tiltDirection,
-  onChangeTilt,
+  simulation,
+  workingGrip,
+  onChangeWorkingGrip,
+  onChangeSensors,
   hasSelection,
   onResetCamera,
   onOpenMobileNodes,
 }: ControlDockProps) {
-  const sonar = computeSonarState(distanceCm);
-  const packet = formatTelemetryPacket(distanceCm, tiltDirection);
+  const [distance, setDistance] = useState(105);
+  const [noEcho, setNoEcho] = useState(false);
+  const [charging, setCharging] = useState(false);
+  const pin = simulation.activeLed === 'left' ? 'D2' : simulation.activeLed === 'right' ? 'D3' : '—';
 
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-4 z-20 flex flex-col items-center gap-2.5 px-3 md:bottom-5">
       {simulatorOpen && (
         <section
           aria-label="Симулятор датчиков Argus"
-          className="pointer-events-auto w-full max-w-[460px] rounded-2xl border border-slate-200/90 bg-white/95 px-4 py-3.5 shadow-[0_8px_28px_rgba(15,23,42,0.08)]"
+          className="pointer-events-auto w-full max-h-[calc(100dvh-5rem)] max-w-[460px] overflow-y-auto overscroll-contain rounded-2xl border border-slate-200/90 bg-white/95 px-4 py-3.5 shadow-[0_8px_28px_rgba(15,23,42,0.08)]"
         >
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:items-center">
             <div>
@@ -68,10 +71,10 @@ export function ControlDock({
                 </label>
                 <span
                   className={`font-mono text-xs font-semibold tabular-nums ${
-                    sonar.isObstacleAlert ? 'text-red-600' : 'text-slate-900'
+                    simulation.phoneP1 ? 'text-red-600' : 'text-slate-900'
                   }`}
                 >
-                  {sonar.distanceCm} см
+                  {simulation.distanceCm < 0 ? 'Нет эха' : `${simulation.distanceCm} см`}
                 </span>
               </div>
               <input
@@ -80,32 +83,40 @@ export function ControlDock({
                 min={MIN_DISTANCE_CM}
                 max={MAX_DISTANCE_CM}
                 step={1}
-                value={sonar.distanceCm}
-                onChange={(e) => onChangeDistance(Number(e.target.value))}
+                value={distance}
+                disabled={noEcho}
+                onChange={(e) => {
+                  const next = Number(e.target.value);
+                  setDistance(next);
+                  onChangeSensors({ distanceCm: next });
+                }}
                 className="argus-slider mt-2 w-full"
               />
               <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500">
-                <span className={sonar.isObstacleAlert ? 'font-medium text-red-600' : ''}>
-                  {sonar.priorityLabel}
+                <span className={simulation.phoneP1 ? 'font-medium text-red-600' : ''}>
+                  {simulation.phoneP1 ? 'P1: Стоп, препятствие' : 'P1 неактивен'}
                 </span>
                 <span className="font-mono tabular-nums">
-                  {sonar.isVibrationActive ? `D9 ${sonar.vibrationPulseHz} Гц` : 'Вибро выкл'}
+                  D9: {simulation.d9 ? '255' : '0'}
+                  {simulation.chargingPulse ? ' · зарядка' : simulation.sonarPauseMs > 0 ? ' · импульсы' : ''}
                 </span>
               </div>
+              <label className="mt-2 flex items-center gap-2 text-xs text-slate-700">
+                <input type="checkbox" checked={noEcho} onChange={(event) => {
+                  const checked = event.target.checked;
+                  setNoEcho(checked);
+                  onChangeSensors({ distanceCm: checked ? -1 : distance });
+                }} />
+                Нет эха
+              </label>
             </div>
-
-            {/* Tilt buttons (Left -25 / Straight 0 / Right +25) */}
             <div>
               <div className="flex items-baseline justify-between">
                 <span className="text-xs font-medium text-slate-700">
                   Наклон MPU6050
                 </span>
                 <span className="font-mono text-[11px] tabular-nums text-slate-500">
-                  {tiltDirection === 'left'
-                    ? '-25° · D2'
-                    : tiltDirection === 'right'
-                      ? '+25° · D3'
-                      : '0°'}
+                  {simulation.angleDeg}° · {pin}
                 </span>
               </div>
               <div
@@ -114,12 +125,13 @@ export function ControlDock({
                 className="mt-2 grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1"
               >
                 {TILT_OPTIONS.map((opt) => {
-                  const active = tiltDirection === opt.id;
+                  const angle = opt.id === 'left' ? -25 : opt.id === 'right' ? 25 : 0;
+                  const active = simulation.angleDeg === angle;
                   return (
                     <button
                       key={opt.id}
                       type="button"
-                      onClick={() => onChangeTilt(opt.id)}
+                      onClick={() => onChangeSensors({ angleDeg: angle })}
                       aria-pressed={active}
                       className={`rounded-md px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-slate-900 ${
                         active
@@ -132,11 +144,27 @@ export function ControlDock({
                   );
                 })}
               </div>
-              <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-500">
-                <span>HC-05 TX</span>
-                <span className="font-mono tabular-nums text-slate-700">{packet}</span>
-              </div>
+              <input aria-label="Крен MPU6050 в градусах" type="range" min={-45} max={45}
+                value={simulation.angleDeg} className="argus-slider mt-2 w-full"
+                onChange={(event) => onChangeSensors({ angleDeg: Number(event.target.value) })} />
+              <p className="text-[11px] text-slate-500">0° после калибровки в вертикальном положении</p>
             </div>
+            <label className="flex items-center gap-2 text-xs text-slate-700">
+              <input type="checkbox" checked={charging} onChange={(event) => {
+                const checked = event.target.checked;
+                setCharging(checked);
+                onChangeSensors({ chargingAdc: checked ? 1023 : 0 });
+              }} />
+              Кабель зарядки (A1{simulation.charging ? ' подтверждён' : ''})
+            </label>
+            <div className="text-[11px] text-slate-500">
+              <div>Исходящая телеметрия трости</div>
+              <span className="font-mono tabular-nums text-slate-700">{simulation.packet ?? 'Ожидание пакета'}</span>
+            </div>
+            <label className="flex items-center gap-2 text-xs text-slate-700 sm:col-span-2">
+              <input type="checkbox" checked={workingGrip} onChange={(event) => onChangeWorkingGrip(event.target.checked)} />
+              Рабочий хват (проектный наклон ≈45°)
+            </label>
           </div>
         </section>
       )}
@@ -174,6 +202,7 @@ export function ControlDock({
           type="button"
           onClick={onToggleSimulator}
           aria-expanded={simulatorOpen}
+          aria-label="Тест датчиков"
           className={`inline-flex items-center gap-1 rounded-xl px-2 py-2 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-slate-900 sm:gap-1.5 sm:px-3 sm:text-xs ${
             simulatorOpen
               ? 'bg-slate-900 text-white'
@@ -182,18 +211,18 @@ export function ControlDock({
         >
           <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
           <span className="hidden sm:inline">Тест датчиков</span>
-          <span className="sm:hidden">Тест</span>
+          <span className="hidden min-[365px]:inline sm:hidden">Тест</span>
         </button>
 
         {/* Mobile 8-Nodes Sheet Trigger */}
         <button
           type="button"
           onClick={onOpenMobileNodes}
-          aria-label="Открыть список 8 узлов"
+          aria-label="Открыть список узлов"
           className="inline-flex items-center gap-1 rounded-xl px-2 py-2 text-[11px] font-medium text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900 whitespace-nowrap shrink-0 md:hidden focus-visible:outline-2 focus-visible:outline-slate-900"
         >
           <Layers className="h-3.5 w-3.5 shrink-0" />
-          <span>Узлы</span>
+          <span className="hidden min-[365px]:inline">Узлы</span>
         </button>
 
         {/* Reset Camera Button (shown when focused on a component) */}

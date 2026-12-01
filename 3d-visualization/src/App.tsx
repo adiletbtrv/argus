@@ -2,15 +2,16 @@ import { useCallback, useEffect, useState } from 'react';
 import { ControlDock } from './components/ControlDock';
 import { SpecPanel } from './components/SpecPanel';
 import { CANE_COMPONENTS, type ComponentId } from './data/components';
+import { useCaneSimulation } from './sim/useCaneSimulation';
 import { CaneViewport } from './scene/CaneViewport';
-import { type TiltDirection, type ViewMode } from './sim/telemetry';
+import { type ViewMode } from './sim/telemetry';
 
 export default function App() {
   const [viewMode, setViewMode] = useState<ViewMode>('assembled');
   const [selectedId, setSelectedId] = useState<ComponentId | null>(null);
+  const [workingGrip, setWorkingGrip] = useState(false);
   const [simulatorOpen, setSimulatorOpen] = useState(false);
-  const [distanceCm, setDistanceCm] = useState(105);
-  const [tiltDirection, setTiltDirection] = useState<TiltDirection>('center');
+  const [simulation, updateSensors] = useCaneSimulation();
   const [desktopPanelOpen, setDesktopPanelOpen] = useState(true);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [resetCameraToken, setResetCameraToken] = useState(0);
@@ -31,6 +32,7 @@ export default function App() {
 
   const handleResetCamera = useCallback(() => {
     setSelectedId(null);
+    setMobileSheetOpen(false);
     setResetCameraToken((n) => n + 1);
   }, []);
 
@@ -53,13 +55,14 @@ export default function App() {
   }, []);
 
   return (
-    <main className="relative h-screen w-screen overflow-hidden bg-[#F8FAFC] select-none">
+    <main className="relative h-dvh w-full overflow-hidden bg-[#F8FAFC] select-none">
       <CaneViewport
         viewMode={viewMode}
         selectedId={selectedId}
-        distanceCm={distanceCm}
-        tiltDirection={tiltDirection}
+        simulation={simulation}
+        workingGrip={workingGrip}
         resetCameraToken={resetCameraToken}
+        mobileSheetOpen={mobileSheetOpen}
         onSelectComponent={handleSelectComponent}
       />
 
@@ -68,7 +71,7 @@ export default function App() {
           ARGUS SMART CANE
         </h1>
         <p className="mt-1 text-xs leading-relaxed text-slate-500 sm:text-sm">
-          Модульная умная трость · 1.35 м · открытая архитектура
+          Модульная умная трость · около 1,20 м · открытая архитектура
         </p>
       </header>
 
@@ -86,10 +89,10 @@ export default function App() {
         onChangeViewMode={setViewMode}
         simulatorOpen={simulatorOpen}
         onToggleSimulator={() => setSimulatorOpen((prev) => !prev)}
-        distanceCm={distanceCm}
-        onChangeDistance={setDistanceCm}
-        tiltDirection={tiltDirection}
-        onChangeTilt={setTiltDirection}
+        simulation={simulation}
+        workingGrip={workingGrip}
+        onChangeWorkingGrip={setWorkingGrip}
+        onChangeSensors={updateSensors}
         hasSelection={selectedId !== null}
         onResetCamera={handleResetCamera}
         onOpenMobileNodes={() => setMobileSheetOpen((prev) => !prev)}

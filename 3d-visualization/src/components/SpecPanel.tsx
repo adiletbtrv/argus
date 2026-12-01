@@ -36,11 +36,11 @@ export function SpecPanel({
   const renderContent = (isMobile: boolean) => {
     if (!selected) {
       return (
-        <div className="flex h-full flex-col">
-          <div className="flex items-center justify-between border-b border-slate-200/80 px-5 py-4">
+        <div className="flex min-h-0 flex-col">
+          <div className="flex items-center justify-between shrink-0 border-b border-slate-200/80 px-5 py-4">
             <div>
               <h2 className="text-sm font-semibold tracking-tight text-slate-900">
-                Узлы системы (8)
+                Узлы системы ({CANE_COMPONENTS.length})
               </h2>
               <p className="mt-0.5 text-xs text-slate-500">
                 Выберите модуль или кликните на деталь в 3D
@@ -67,7 +67,7 @@ export function SpecPanel({
             )}
           </div>
 
-          <div className="argus-scroll flex-1 overflow-y-auto px-3 py-3">
+          <div tabIndex={0} role="region" aria-label="Содержимое панели узлов" className="argus-scroll min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-slate-500 px-3 py-3">
             <ul className="space-y-1">
               {CANE_COMPONENTS.map((item) => (
                 <li key={item.id}>
@@ -97,8 +97,8 @@ export function SpecPanel({
     }
 
     return (
-      <div className="flex h-full flex-col">
-        <div className="flex items-center justify-between gap-2 border-b border-slate-200/80 px-4 py-3.5">
+      <div className="flex min-h-0 flex-col">
+        <div className="flex items-center justify-between gap-2 shrink-0 border-b border-slate-200/80 px-4 py-3.5">
           <button
             type="button"
             onClick={() => onSelect(null)}
@@ -118,7 +118,7 @@ export function SpecPanel({
               <ChevronLeft className="h-4 w-4" />
             </button>
             <span className="px-1 font-mono text-xs tabular-nums text-slate-500">
-              {selected.index}/08
+              {selected.index}/{String(CANE_COMPONENTS.length).padStart(2, '0')}
             </span>
             <button
               type="button"
@@ -128,20 +128,18 @@ export function SpecPanel({
             >
               <ChevronRight className="h-4 w-4" />
             </button>
-            {isMobile && (
               <button
                 type="button"
-                onClick={onCloseMobile}
+                onClick={isMobile ? onCloseMobile : () => onSelect(null)}
                 aria-label="Закрыть карточку детали"
                 className="ml-1 flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
               >
                 <X className="h-4 w-4" />
               </button>
-            )}
           </div>
         </div>
 
-        <div className="argus-scroll flex-1 overflow-y-auto px-5 py-4 space-y-5">
+        <div key={selected.id} tabIndex={0} role="region" aria-label="Содержимое карточки" className="argus-scroll min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-slate-500 px-5 py-4 space-y-5">
           <div>
             <h2 className="text-base font-semibold leading-snug text-slate-900">
               {selected.name}
@@ -198,10 +196,10 @@ export function SpecPanel({
     <>
       <aside
         aria-label="Технические характеристики узлов Argus Smart Cane"
-        className="pointer-events-none fixed top-5 right-5 bottom-5 z-20 hidden md:flex items-start justify-end"
+        className="pointer-events-none fixed top-5 right-5 bottom-20 z-20 hidden md:flex items-start justify-end"
       >
         {desktopOpen ? (
-          <div className="pointer-events-auto flex max-h-full w-[336px] flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-[0_8px_30px_rgba(15,23,42,0.06)]">
+          <div className="pointer-events-auto flex min-h-0 max-h-full w-[336px] flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-[0_8px_30px_rgba(15,23,42,0.06)]">
             {renderContent(false)}
           </div>
         ) : (
@@ -211,19 +209,19 @@ export function SpecPanel({
             className="pointer-events-auto inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white/95 px-3.5 py-2.5 text-xs font-medium text-slate-800 shadow-sm transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-slate-900 whitespace-nowrap"
           >
             <ChevronLeft className="h-4 w-4 text-slate-500" />
-            <span>Узлы системы (8)</span>
+            <span>Узлы системы ({CANE_COMPONENTS.length})</span>
           </button>
         )}
       </aside>
 
       {mobileOpen && (
         <div
-          className="fixed inset-x-0 bottom-0 z-30 md:hidden"
+          className="fixed inset-x-0 bottom-16 z-30 md:hidden"
           role="dialog"
           aria-label="Карточка узла Argus Smart Cane"
         >
-          <div className="mx-3 mb-3 flex max-h-[62vh] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_12px_36px_rgba(15,23,42,0.16)]">
-            <div className="flex justify-center pt-2 pb-1">
+          <div className="mx-3 mb-3 flex max-h-[min(57dvh,calc(100dvh-5.5rem))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_12px_36px_rgba(15,23,42,0.16)]">
+            <div className="flex shrink-0 justify-center pt-2 pb-1">
               <div className="h-1 w-10 rounded-full bg-slate-200" />
             </div>
             {renderContent(true)}
