@@ -352,12 +352,7 @@ export function CaneViewport({
       const targets = getViewModeTargets(mode);
       const pitch = workingGrip ? Math.PI / 4 : 0;
       const tiltRad = THREE.MathUtils.degToRad(simulation.angleDeg);
-      const dirLabel = simulation.direction === 'left' ? 'Влево' : simulation.direction === 'right' ? 'Вправо' : 'Прямо';
-      textures.updatePhoneScreen({
-        isObstacleAlert: simulation.phoneP1,
-        distanceCm: simulation.distanceCm,
-        directionLabel: dirLabel,
-      });
+      textures.updatePhoneScreen(simulation.packet);
       const obstacle = simulation.distanceCm > 0 && simulation.distanceCm < 60;
       const motorVisible = simulation.d9 || simulation.motorPulseAt > lastMotorPulseAt ||
         (!simulation.chargingPulse && performance.now() - simulation.motorPulseAt < 120);

@@ -1,9 +1,9 @@
 import * as THREE from 'three';
+import type { TiltDirection } from '../sim/telemetry';
 
-export interface PhoneScreenState {
-  isObstacleAlert: boolean;
-  distanceCm: number;
-  directionLabel: string;
+interface PhoneScreenState {
+  distanceCm: number | null;
+  direction: TiltDirection;
 }
 
 export interface ProceduralTextureSet {
@@ -20,7 +20,7 @@ export interface ProceduralTextureSet {
   sonarMeshMap: THREE.CanvasTexture;
   contactShadowMap: THREE.CanvasTexture;
   ledHaloMap: THREE.CanvasTexture;
-  updatePhoneScreen: (state: PhoneScreenState) => void;
+  updatePhoneScreen: (packet: string | null) => void;
   dispose: () => void;
 }
 
@@ -41,144 +41,142 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
+const PHONE_SCREEN_WIDTH = 412;
+const PHONE_SCREEN_HEIGHT = 860;
+const ROBOTO = 'Roboto, Arial, sans-serif';
+
+const PHONE_DIRECTIONS = {
+  left: 'ЛЕВО',
+  center: 'ПРЯМО',
+  right: 'ПРАВО',
+} satisfies Record<TiltDirection, string>;
+
+function drawPhonePanel(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius: number,
+  background: string,
+  border?: { color: string; width: number },
+) {
+  ctx.fillStyle = background;
+  drawRoundedRect(ctx, x, y, width, height, radius);
+  ctx.fill();
+  if (border) {
+    const inset = border.width / 2;
+    drawRoundedRect(ctx, x + inset, y + inset, width - border.width, height - border.width, radius - inset);
+    ctx.lineWidth = border.width;
+    ctx.strokeStyle = border.color;
+    ctx.stroke();
+  }
+}
+
 function renderPhoneUI(canvas: HTMLCanvasElement, state: PhoneScreenState) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  const w = canvas.width;
-  const h = canvas.height;
+  const width = PHONE_SCREEN_WIDTH;
+  const height = PHONE_SCREEN_HEIGHT;
+  const sidePadding = 14;
+  const sectionGap = 12;
+  const contentWidth = width - sidePadding * 2;
 
-  // OLED dark Eyes-Free background
-  ctx.fillStyle = '#090d16';
-  ctx.fillRect(0, 0, w, h);
-
-  // Subtle top bar
-  ctx.fillStyle = '#111827';
-  ctx.fillRect(0, 0, w, 64);
-
-  // Status text
-  ctx.fillStyle = '#e2e8f0';
-  ctx.font = '600 22px "Plus Jakarta Sans", sans-serif';
-  ctx.textAlign = 'left';
+  ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
+  ctx.fillStyle = '#0a0e14';
+  ctx.fillRect(0, 0, width, height);
+  ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('ARGUS', 28, 34);
 
-  ctx.fillStyle = '#94a3b8';
-  ctx.font = '500 18px "JetBrains Mono", monospace';
-  ctx.textAlign = 'right';
-  ctx.fillText('BT 9600', w - 28, 34);
+  // Match the idle EyesFreeScreen layout, with mock cane telemetry in the projector bar.
+  const distance = state.distanceCm;
+  const badges = [
+    {
+      label: distance === null ? '--' : distance <= 0 ? '> 200 СМ' : `${distance} СМ`,
+      background: distance === null ? '#1e293b' : distance <= 0 ? '#14532d' : distance < 60 ? '#b91c1c' : '#166534',
+      color: '#ffffff', font: `900 18px ${ROBOTO}`, padding: 10, height: 44,
+    },
+    {
+      label: PHONE_DIRECTIONS[state.direction],
+      background: '#1e293b', color: '#f8fafc', font: `700 14px ${ROBOTO}`, padding: 8, height: 40,
+    },
+    {
+      label: 'MOCK',
+      background: '#0f766e', color: '#ffffff', font: `700 13px ${ROBOTO}`, padding: 8, height: 38,
+    },
+    {
+      label: 'Демо',
+      background: '#1e293b', color: '#f8fafc', font: `700 14px ${ROBOTO}`, padding: 12, height: 48,
+    },
+    {
+      label: 'Mock',
+      background: '#0f766e', color: '#f8fafc', font: `700 14px ${ROBOTO}`, padding: 12, height: 48,
+    },
+  ];
+  const stripHeight = 64;
+  const stripInnerWidth = contentWidth - 20;
+  const badgeGap = 6;
+  const badgeWidths = badges.map(({ font, label, padding }) => {
+    ctx.font = font;
+    return ctx.measureText(label).width + padding * 2;
+  });
+  // Font fallbacks can be wider than Android's Roboto. Preserve all five labels at the longest distance.
+  const naturalBadgeWidth = badgeWidths.reduce((sum, badgeWidth) => sum + badgeWidth, 0);
+  const availableBadgeWidth = stripInnerWidth - badges.length * badgeGap;
+  const badgeScale = Math.min(1, availableBadgeWidth / naturalBadgeWidth);
+  const spacerWidth = availableBadgeWidth - naturalBadgeWidth * badgeScale;
 
-  // Alert / Status card at top
-  const bannerY = 84;
-  const bannerH = 148;
-  drawRoundedRect(ctx, 24, bannerY, w - 48, bannerH, 22);
-  if (state.isObstacleAlert) {
-    ctx.fillStyle = '#dc2626';
-    ctx.fill();
-    ctx.strokeStyle = '#fca5a5';
-    ctx.lineWidth = 3;
-    ctx.stroke();
+  drawPhonePanel(ctx, sidePadding, sectionGap, contentWidth, stripHeight, 16, '#111827', {
+    color: '#334155', width: 1,
+  });
+  let badgeX = sidePadding + 10;
+  badges.forEach((badge, index) => {
+    if (index === 3) badgeX += spacerWidth + badgeGap;
+    const badgeWidth = badgeWidths[index] * badgeScale;
+    const badgeY = sectionGap + (stripHeight - badge.height) / 2;
+    drawPhonePanel(ctx, badgeX, badgeY, badgeWidth, badge.height, 10, badge.background);
+    ctx.font = badge.font;
+    ctx.fillStyle = badge.color;
+    ctx.fillText(badge.label, badgeX + badgeWidth / 2, badgeY + badge.height / 2, badgeWidth - 8);
+    badgeX += badgeWidth + badgeGap;
+  });
 
-    ctx.fillStyle = '#fef2f2';
-    ctx.font = '700 24px "JetBrains Mono", monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText(`P1 · ${state.distanceCm} СМ`, 46, bannerY + 42);
+  const actionHeight = (height - sectionGap * 4 - stripHeight) / 2;
+  const actions = [
+    {
+      title: 'Маршрут голосом',
+      detail: ['Нажмите в любую область', 'и назовите адрес'],
+      background: '#101e42', border: '#60a5fa', headingColor: '#f8fafc', detailColor: '#e0e7ff',
+      detailSize: 17,
+    },
+    {
+      title: 'Что передо мной?',
+      detail: ['Нажмите для описания', 'препятствий по одному кадру'],
+      background: '#0d3b3e', border: '#2dd4bf', headingColor: '#f0fdfa', detailColor: '#ccfbf1',
+      detailSize: 20,
+    },
+  ];
+  actions.forEach((action, index) => {
+    const y = sectionGap * 2 + stripHeight + index * (actionHeight + sectionGap);
+    drawPhonePanel(ctx, sidePadding, y, contentWidth, actionHeight, 24, action.background, {
+      color: action.border, width: 2,
+    });
 
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '700 32px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText('Стоп, препятствие', 46, bannerY + 94);
+    const headingHeight = 34;
+    const lineHeight = 26;
+    const textHeight = headingHeight + sectionGap + action.detail.length * lineHeight;
+    const textY = y + (actionHeight - textHeight) / 2;
+    ctx.fillStyle = action.headingColor;
+    ctx.font = `700 28px ${ROBOTO}`;
+    ctx.fillText(action.title, width / 2, textY + headingHeight / 2);
 
-    ctx.fillStyle = '#fee2e2';
-    ctx.font = '500 18px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText(`Курс: ${state.directionLabel}`, 46, bannerY + 126);
-  } else {
-    ctx.fillStyle = '#131c2e';
-    ctx.fill();
-    ctx.strokeStyle = '#24324c';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    ctx.fillStyle = '#38bdf8';
-    ctx.font = '600 20px "JetBrains Mono", monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText(state.distanceCm < 0 ? 'СОНАР · НЕТ ЭХА' : `СОНАР · ${state.distanceCm} СМ`, 46, bannerY + 44);
-
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = '600 28px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText('Путь свободен', 46, bannerY + 92);
-
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = '500 18px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText(`Направление: ${state.directionLabel}`, 46, bannerY + 124);
-  }
-
-  // Large Button 1: "Маршрут голосом"
-  const btn1Y = 260;
-  const btnH = 278;
-  drawRoundedRect(ctx, 24, btn1Y, w - 48, btnH, 28);
-  ctx.fillStyle = '#1d4ed8';
-  ctx.fill();
-  ctx.strokeStyle = '#60a5fa';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
-  // Microphone icon circle
-  ctx.beginPath();
-  ctx.arc(w / 2, btn1Y + 96, 40, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(255,255,255,0.16)';
-  ctx.fill();
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 4;
-  drawRoundedRect(ctx, w / 2 - 11, btn1Y + 72, 22, 34, 11);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(w / 2, btn1Y + 98, 19, 0.1 * Math.PI, 0.9 * Math.PI);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(w / 2, btn1Y + 117);
-  ctx.lineTo(w / 2, btn1Y + 128);
-  ctx.stroke();
-
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '700 36px "Plus Jakarta Sans", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('Маршрут', w / 2, btn1Y + 186);
-  ctx.fillText('голосом', w / 2, btn1Y + 230);
-
-  // Large Button 2: "Что передо мной?"
-  const btn2Y = 564;
-  drawRoundedRect(ctx, 24, btn2Y, w - 48, btnH, 28);
-  ctx.fillStyle = '#182234';
-  ctx.fill();
-  ctx.strokeStyle = '#334155';
-  ctx.lineWidth = 2.5;
-  ctx.stroke();
-
-  // Eye / Camera icon
-  ctx.beginPath();
-  ctx.arc(w / 2, btn2Y + 96, 40, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(56,189,248,0.14)';
-  ctx.fill();
-  ctx.strokeStyle = '#38bdf8';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.ellipse(w / 2, btn2Y + 96, 26, 16, 0, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(w / 2, btn2Y + 96, 8, 0, Math.PI * 2);
-  ctx.fillStyle = '#38bdf8';
-  ctx.fill();
-
-  ctx.fillStyle = '#f8fafc';
-  ctx.font = '700 35px "Plus Jakarta Sans", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('Что передо', w / 2, btn2Y + 186);
-  ctx.fillText('мной?', w / 2, btn2Y + 230);
-
-  // Bottom home indicator bar
-  drawRoundedRect(ctx, w / 2 - 70, h - 28, 140, 7, 4);
-  ctx.fillStyle = '#475569';
-  ctx.fill();
+    ctx.fillStyle = action.detailColor;
+    ctx.font = `500 ${action.detailSize}px ${ROBOTO}`;
+    action.detail.forEach((line, lineIndex) => {
+      ctx.fillText(line, width / 2, textY + headingHeight + sectionGap + (lineIndex + 0.5) * lineHeight);
+    });
+  });
 }
 
 function createRedReflectiveTextures(maxAnisotropy: number) {
@@ -525,13 +523,12 @@ function createLedHaloMap(): THREE.CanvasTexture {
 
 export function createProceduralTextures(maxAnisotropy: number): ProceduralTextureSet {
   const phoneCanvas = document.createElement('canvas');
-  phoneCanvas.width = 512;
-  phoneCanvas.height = 900;
+  phoneCanvas.width = PHONE_SCREEN_WIDTH * 2;
+  phoneCanvas.height = PHONE_SCREEN_HEIGHT * 2;
 
   const initialPhoneState: PhoneScreenState = {
-    isObstacleAlert: false,
-    distanceCm: 105,
-    directionLabel: 'Прямо',
+    distanceCm: null,
+    direction: 'center',
   };
   renderPhoneUI(phoneCanvas, initialPhoneState);
 
@@ -550,12 +547,19 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   const contactShadowMap = createContactShadowMap();
   const ledHaloMap = createLedHaloMap();
 
-  let lastKey = '';
-  const updatePhoneScreen = (state: PhoneScreenState) => {
-    const key = `${state.isObstacleAlert}-${state.distanceCm}-${state.directionLabel}`;
-    if (key === lastKey) return;
-    lastKey = key;
-    renderPhoneUI(phoneCanvas, state);
+  let lastPacket: string | null = null;
+  const updatePhoneScreen = (packet: string | null) => {
+    if (packet === lastPacket) return;
+    lastPacket = packet;
+    const telemetry = packet?.match(/^DIST:(-?\d+),DIR:(CENTER|LEFT|RIGHT)$/);
+    if (!telemetry) {
+      renderPhoneUI(phoneCanvas, initialPhoneState);
+    } else {
+      renderPhoneUI(phoneCanvas, {
+        distanceCm: Number(telemetry[1]),
+        direction: telemetry[2].toLowerCase() as TiltDirection,
+      });
+    }
     phoneTexture.needsUpdate = true;
   };
 

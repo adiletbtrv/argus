@@ -842,14 +842,9 @@ export function buildArgusCane(textures: ProceduralTextureSet): CaneRig {
   // Crisp OLED screen displaying Eyes-Free Argus UI (+Z front face)
   const screenGeo = trackGeo(new THREE.PlaneGeometry(0.068, 0.142));
   const screenMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0xffffff,
+    new THREE.MeshBasicMaterial({
       map: textures.phoneTexture,
-      emissiveMap: textures.phoneTexture,
-      emissive: 0xffffff,
-      emissiveIntensity: 0.52,
-      roughness: 0.12,
-      metalness: 0.05,
+      toneMapped: false,
     }),
   );
   const screenMesh = new THREE.Mesh(screenGeo, screenMat);
