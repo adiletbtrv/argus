@@ -40,4 +40,33 @@ class SonarDisplayTest {
             assertEquals(SonarDisplay(SonarState.CRITICAL, 30), state.copy(isMockCaneActive = true).sonarDisplay())
         }
     }
+
+    @Test
+    fun exactChecklistThresholds_49_50_59_areCritical_and_60_isMeasured() {
+        assertEquals(SonarDisplay(SonarState.CRITICAL, 49), connected.copy(caneDistanceCm = 49).sonarDisplay())
+        assertEquals(SonarDisplay(SonarState.CRITICAL, 50), connected.copy(caneDistanceCm = 50).sonarDisplay())
+        assertEquals(SonarDisplay(SonarState.CRITICAL, 59), connected.copy(caneDistanceCm = 59).sonarDisplay())
+        assertEquals(SonarDisplay(SonarState.MEASURED, 60), connected.copy(caneDistanceCm = 60).sonarDisplay())
+    }
+
+    @Test
+    fun bluetoothLifecycleTransitions_noData_noEcho_disconnectHidesOldValue_reconnectRestoresReading() {
+        val noPacket = MainUiState(bluetoothStatus = BluetoothConnectionStatus.CONNECTED, caneDistanceCm = null)
+        assertEquals(SonarDisplay(SonarState.NO_DATA), noPacket.sonarDisplay())
+
+        val noEcho = noPacket.copy(caneDistanceCm = -1)
+        assertEquals(SonarDisplay(SonarState.NO_ECHO), noEcho.sonarDisplay())
+
+        val criticalReading = noEcho.copy(caneDistanceCm = 49)
+        assertEquals(SonarDisplay(SonarState.CRITICAL, 49), criticalReading.sonarDisplay())
+
+        val disconnectedStale = criticalReading.copy(bluetoothStatus = BluetoothConnectionStatus.DISCONNECTED)
+        assertEquals(SonarDisplay(SonarState.NO_DATA), disconnectedStale.sonarDisplay())
+
+        val reconnected = disconnectedStale.copy(
+            bluetoothStatus = BluetoothConnectionStatus.CONNECTED,
+            caneDistanceCm = 60
+        )
+        assertEquals(SonarDisplay(SonarState.MEASURED, 60), reconnected.sonarDisplay())
+    }
 }

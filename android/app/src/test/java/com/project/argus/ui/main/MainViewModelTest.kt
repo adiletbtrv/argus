@@ -1,5 +1,6 @@
 package com.project.argus.ui.main
 
+import com.project.argus.domain.audio.AudioPriorityRouter
 import com.project.argus.domain.bluetooth.BluetoothConnectionStatus
 import com.project.argus.domain.bluetooth.CaneBluetoothClient
 import com.project.argus.domain.bluetooth.MockCaneSource
@@ -13,12 +14,17 @@ import com.project.argus.domain.model.HorizontalZone
 import com.project.argus.domain.model.SpatialHazard
 import com.project.argus.domain.model.VisionFrameResult
 import com.project.argus.domain.navigation.GeoPoint
+import com.project.argus.domain.navigation.IndoorDemoController
 import com.project.argus.domain.navigation.NavigationRoute
+import com.project.argus.domain.navigation.RouteEngine
 import com.project.argus.domain.navigation.RouteProvider
 import com.project.argus.domain.navigation.RouteStep
 import com.project.argus.domain.tts.SpeechOutput
 import com.project.argus.domain.usecase.EvaluateHazardsUseCase
 import com.project.argus.domain.usecase.EvaluateSensorFusionUseCase
+import com.project.argus.ui.eyesfree.SonarDisplay
+import com.project.argus.ui.eyesfree.SonarState
+import com.project.argus.ui.eyesfree.sonarDisplay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -663,5 +669,171 @@ class MainViewModelTest {
 
         viewModel.onVoiceListeningChanged(false)
         assertEquals("Демо-маршрут по Бишкеку", viewModel.uiState.value.statusBanner)
+    }
+
+    @Test
+    fun `p1 sonar at 49cm preempts active P2 route prompt and P3 scene description with phone haptic`() = runTest {
+        var nowMs = 1_000L
+        val router = AudioPriorityRouter(
+            speechOutput = fakeSpeechOutput,
+            hapticFeedbackService = fakeHapticFeedbackService,
+            clock = { nowMs }
+        )
+        val routeEngine = RouteEngine(router)
+        val demoController = IndoorDemoController(routeEngine)
+        val timedVm = MainViewModel(
+            evaluateHazardsUseCase = evaluateHazardsUseCase,
+            evaluateSensorFusionUseCase = evaluateSensorFusionUseCase,
+            bluetoothClient = fakeBluetoothClient,
+            speechOutput = fakeSpeechOutput,
+            hapticFeedbackService = fakeHapticFeedbackService,
+            defaultDispatcher = testDispatcher,
+            audioPriorityRouter = router,
+            routeEngine = routeEngine,
+            indoorDemoController = demoController
+        )
+
+        timedVm.onInitialPermissionCheck(granted = true)
+        fakeSpeechOutput.spokenMessages.clear()
+
+        // Active P2 navigation speaking -> 49 cm P1 preempts with urgent speech + vibration
+        timedVm.onIndoorDemoButtonClicked()
+        fakeSpeechOutput.currentlySpeaking = true
+        timedVm.toggleMockCane(enabled = true)
+        timedVm.onMockDistanceChanged(49)
+        advanceUntilIdle()
+
+        assertEquals("Стоп, препятствие 49 см" to true, fakeSpeechOutput.spokenMessages.last())
+        assertEquals(1, fakeHapticFeedbackService.urgentVibrationCount)
+
+        // Move back to safe distance, wait > 1500 ms, speak P3 scene description -> 49 cm P1 preempts again
+        timedVm.onMockDistanceChanged(70)
+        advanceUntilIdle()
+        nowMs += 1_600L
+        fakeSpeechOutput.currentlySpeaking = false
+
+        timedVm.onOneShotFrameAnalyzed(
+            VisionFrameResult(
+                obstacles = listOf(
+                    DetectedObstacle(
+                        id = 0,
+                        label = "person",
+                        confidence = 0.91f,
+                        boundingBox = BoundingBox2D(200f, 100f, 440f, 450f),
+                        zone = HorizontalZone.CENTER,
+                        estimatedDistanceCategory = DistanceCategory.MEDIUM
+                    )
+                ),
+                frameWidth = 640,
+                frameHeight = 480
+            )
+        )
+        advanceUntilIdle()
+        assertEquals("Прямо рядом человек" to false, fakeSpeechOutput.spokenMessages.last())
+        fakeSpeechOutput.currentlySpeaking = true
+
+        timedVm.onMockDistanceChanged(49)
+        advanceUntilIdle()
+        assertEquals("Стоп, препятствие 49 см" to true, fakeSpeechOutput.spokenMessages.last())
+        assertEquals(2, fakeHapticFeedbackService.urgentVibrationCount)
+    }
+
+    @Test
+    fun `bluetooth lifecycle transitions noPacket to noEcho to disconnect hides stale reading and reconnect restores`() = runTest {
+        assertEquals(BluetoothConnectionStatus.CONNECTED, viewModel.uiState.value.bluetoothStatus)
+        assertEquals(SonarDisplay(SonarState.NO_DATA), viewModel.uiState.value.sonarDisplay())
+
+        fakeBluetoothClient._telemetryFlow.value = CaneTelemetry(distanceCm = -1, direction = CaneDirection.CENTER)
+        advanceUntilIdle()
+        assertEquals(SonarDisplay(SonarState.NO_ECHO), viewModel.uiState.value.sonarDisplay())
+
+        fakeBluetoothClient._telemetryFlow.value = CaneTelemetry(distanceCm = 49, direction = CaneDirection.LEFT)
+        advanceUntilIdle()
+        assertEquals(SonarDisplay(SonarState.CRITICAL, 49), viewModel.uiState.value.sonarDisplay())
+
+        fakeBluetoothClient.disconnect()
+        advanceUntilIdle()
+        assertEquals(BluetoothConnectionStatus.DISCONNECTED, viewModel.uiState.value.bluetoothStatus)
+        assertEquals(SonarDisplay(SonarState.NO_DATA), viewModel.uiState.value.sonarDisplay())
+
+        fakeBluetoothClient.connect()
+        fakeBluetoothClient._telemetryFlow.value = CaneTelemetry(distanceCm = 60, direction = CaneDirection.RIGHT)
+        advanceUntilIdle()
+        assertEquals(BluetoothConnectionStatus.CONNECTED, viewModel.uiState.value.bluetoothStatus)
+        assertEquals(SonarDisplay(SonarState.MEASURED, 60), viewModel.uiState.value.sonarDisplay())
+    }
+
+    @Test
+    fun `manual route entry demo step stop route and camera permission deny then retry grant`() = runTest {
+        val manualProvider = object : RouteProvider {
+            override suspend fun geocodeDestination(query: String, focus: GeoPoint): Result<GeoPoint> {
+                return Result.success(GeoPoint(42.8780, 74.6065))
+            }
+
+            override suspend fun fetchWalkingRoute(
+                start: GeoPoint,
+                destination: GeoPoint,
+                destinationName: String
+            ): Result<NavigationRoute> {
+                return Result.success(
+                    NavigationRoute(
+                        destinationName = destinationName,
+                        steps = listOf(RouteStep("Идите прямо 150 метров до Дубового парка", 150.0, destination)),
+                        totalDistanceMeters = 150.0
+                    )
+                )
+            }
+        }
+        val flowVm = MainViewModel(
+            evaluateHazardsUseCase = evaluateHazardsUseCase,
+            evaluateSensorFusionUseCase = evaluateSensorFusionUseCase,
+            bluetoothClient = fakeBluetoothClient,
+            speechOutput = fakeSpeechOutput,
+            hapticFeedbackService = fakeHapticFeedbackService,
+            routeProvider = manualProvider,
+            defaultDispatcher = testDispatcher
+        )
+
+        // Blank manual destination -> P3 warning, no route started
+        flowVm.onVoiceDestinationRecognized("   ")
+        assertFalse(flowVm.uiState.value.routeProgress.isActive)
+        assertEquals("Пункт назначения не распознан" to false, fakeSpeechOutput.spokenMessages.last())
+
+        // Valid manual destination -> trims query, activates route, stop clears banner and route
+        flowVm.onVoiceDestinationRecognized("  Дубовый парк  ")
+        advanceUntilIdle()
+        assertTrue(flowVm.uiState.value.routeProgress.isActive)
+        assertEquals("Дубовый парк", flowVm.uiState.value.routeProgress.destinationName)
+        assertEquals("Маршрут: Дубовый парк", flowVm.uiState.value.statusBanner)
+
+        flowVm.onStopRouteClicked()
+        assertFalse(flowVm.uiState.value.routeProgress.isActive)
+        assertEquals("", flowVm.uiState.value.statusBanner)
+
+        // Indoor demo step progression and stop
+        flowVm.onIndoorDemoButtonClicked()
+        assertEquals(0, flowVm.uiState.value.routeProgress.currentStepIndex)
+        flowVm.onIndoorDemoButtonClicked()
+        assertEquals(1, flowVm.uiState.value.routeProgress.currentStepIndex)
+        flowVm.onStopRouteClicked()
+        assertFalse(flowVm.uiState.value.isIndoorDemoActive)
+        assertEquals("", flowVm.uiState.value.statusBanner)
+
+        // Camera permission denied -> describe blocked -> retry granted -> snapshot queued and analyzed
+        flowVm.onCameraPermissionResult(granted = false)
+        assertFalse(flowVm.uiState.value.hasCameraPermission)
+        flowVm.onDescribeAheadRequested()
+        assertFalse(flowVm.uiState.value.isVisionSnapshotPending)
+        assertEquals("Нужен доступ к камере" to false, fakeSpeechOutput.spokenMessages.last())
+
+        flowVm.onCameraPermissionResult(granted = true)
+        assertTrue(flowVm.uiState.value.hasCameraPermission)
+        flowVm.onDescribeAheadRequested()
+        assertTrue(flowVm.uiState.value.isVisionSnapshotPending)
+
+        flowVm.onOneShotFrameAnalyzed(VisionFrameResult(frameWidth = 640, frameHeight = 480))
+        advanceUntilIdle()
+        assertFalse(flowVm.uiState.value.isVisionSnapshotPending)
+        assertEquals("Перед вами свободно", flowVm.uiState.value.lastSceneDescription)
     }
 }
