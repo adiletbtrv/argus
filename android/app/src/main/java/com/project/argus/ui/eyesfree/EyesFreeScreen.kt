@@ -1,26 +1,30 @@
 package com.project.argus.ui.eyesfree
 
-import androidx.compose.animation.animateColorAsState
+import android.content.res.Configuration
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -29,43 +33,32 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.project.argus.R
 import com.project.argus.domain.bluetooth.BluetoothConnectionStatus
 import com.project.argus.domain.model.CaneDirection
 import com.project.argus.domain.navigation.RouteProgress
 import com.project.argus.ui.main.MainUiState
 import com.project.argus.ui.theme.ArgusTheme
+import com.project.argus.ui.theme.TelemetryReading
 
-private val OledBackground = Color(0xFF0A0E14)
-private val StripSurface = Color(0xFF111827)
-private val StripBorder = Color(0xFF334155)
-
-private val RouteIndigoSurface = Color(0xFF101E42)
-private val RouteIndigoBorder = Color(0xFF60A5FA)
-private val RouteListeningSurface = Color(0xFF78350F)
-private val RouteListeningBorder = Color(0xFFFBBF24)
-
-private val VisionTealSurface = Color(0xFF0D3B3E)
-private val VisionTealBorder = Color(0xFF2DD4BF)
-
-// High-contrast WCAG AAA eyes-free primary interface inspired by WeWALK Smart Cane 2.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EyesFreeScreen(
@@ -80,47 +73,121 @@ fun EyesFreeScreen(
     onMockDirectionChanged: (CaneDirection) -> Unit,
     showManualAddressDialog: Boolean = false,
     onDismissManualAddressDialog: () -> Unit = {},
+    cameraNeedsSettings: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var showMockSheet by rememberSaveable { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    val progress = uiState.routeProgress
+    val listening = uiState.isListeningVoice
+    val indoorDemoAction = if (uiState.isIndoorDemoActive) "Следующий шаг демо" else "Демо-маршрут"
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(OledBackground)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+    BoxWithConstraints(
+        modifier = modifier.fillMaxSize().background(colors.background),
+        contentAlignment = Alignment.TopCenter
     ) {
-        // Top ~12%: Projector-grade Cane Telemetry & Demo Controls
-        TelemetryProjectorBar(
-            uiState = uiState,
-            onIndoorDemoClick = onIndoorDemoClick,
-            onOpenMockSheet = { showMockSheet = true }
-        )
+        val actionHeight = ((maxHeight - 330.dp) / 2).coerceIn(112.dp, 210.dp)
+        Column(
+            modifier = Modifier
+                .widthIn(max = 560.dp)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                "Argus",
+                color = colors.onBackground,
+                style = type.headlineMedium,
+                modifier = Modifier.semantics { heading() }
+            )
+            CaneTelemetryPanel(uiState)
 
-        // Middle ~44%: Giant Voice Navigation Action Surface
-        VoiceNavigationSurface(
-            uiState = uiState,
-            onVoiceRouteClick = onVoiceRouteClick,
-            onStopRouteClick = onStopRouteClick,
-            modifier = Modifier.weight(1f)
-        )
+            val routeDetail = when {
+                listening -> "Слушаю. Назовите адрес в Бишкеке."
+                progress.isActive -> progress.currentInstruction
+                progress.hasArrived -> progress.currentInstruction
+                uiState.statusBanner.isNotBlank() -> uiState.statusBanner
+                else -> "Нажмите и назовите адрес в Бишкеке"
+            }
+            val routeStatus = if (progress.isActive && !listening) {
+                val source = if (uiState.isIndoorDemoActive) "Демо" else "Маршрут"
+                "$source · шаг ${progress.currentStepIndex + 1} из ${progress.totalSteps}"
+            } else {
+                null
+            }
+            EyesFreeAction(
+                title = "Маршрут голосом",
+                detail = routeDetail,
+                status = routeStatus,
+                icon = R.drawable.ic_eyes_free_mic,
+                minHeight = actionHeight,
+                container = if (listening) colors.tertiaryContainer else colors.primaryContainer,
+                foreground = if (listening) colors.onTertiaryContainer else colors.onPrimaryContainer,
+                outline = if (listening) colors.tertiary else colors.primary,
+                enabled = !listening,
+                announceChanges = listening,
+                onClick = onVoiceRouteClick
+            )
 
-        // Bottom ~44%: Giant Single-Frame Scene Description Surface
-        DescribeSceneSurface(
-            uiState = uiState,
-            onDescribeAheadClick = onDescribeAheadClick,
-            modifier = Modifier.weight(1f)
-        )
+            val visionDetail = when {
+                !uiState.hasCameraPermission && cameraNeedsSettings -> "Откройте настройки и разрешите доступ к камере"
+                !uiState.hasCameraPermission -> "Нажмите, чтобы разрешить доступ к камере"
+                uiState.isVisionSnapshotPending -> "Анализирую кадр..."
+                uiState.lastSceneDescription.isNotBlank() -> uiState.lastSceneDescription
+                else -> "Описать обстановку по кадру с камеры"
+            }
+            EyesFreeAction(
+                title = "Что передо мной?",
+                detail = visionDetail,
+                icon = R.drawable.ic_eyes_free_camera,
+                minHeight = actionHeight,
+                container = colors.secondaryContainer,
+                foreground = colors.onSecondaryContainer,
+                outline = colors.secondary,
+                enabled = !uiState.isVisionSnapshotPending,
+                onClick = onDescribeAheadClick
+            )
+
+            if (progress.isActive) {
+                OutlinedButton(
+                    onClick = onStopRouteClick,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    shape = MaterialTheme.shapes.small
+                ) {
+                    Text("Остановить маршрут")
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = onIndoorDemoClick,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    shape = MaterialTheme.shapes.small,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                ) {
+                    Text(indoorDemoAction)
+                }
+
+                OutlinedButton(
+                    onClick = { showMockSheet = true },
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics {
+                        stateDescription = if (uiState.isMockCaneActive) "Включена" else "Выключена"
+                    },
+                    shape = MaterialTheme.shapes.small,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                ) {
+                    Text("Виртуальная трость")
+                }
+            }
+        }
     }
 
     if (showMockSheet) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = { showMockSheet = false },
-            sheetState = sheetState,
-            containerColor = Color(0xFF0F172A),
-            contentColor = Color(0xFFF8FAFC)
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ) {
             MockCaneDebugPanel(
                 isMockCaneActive = uiState.isMockCaneActive,
@@ -129,7 +196,8 @@ fun EyesFreeScreen(
                 onToggleMockCane = onToggleMockCane,
                 onDistanceChanged = onMockDistanceChanged,
                 onDirectionChanged = onMockDirectionChanged,
-                onNextDemoStepClicked = onIndoorDemoClick
+                onNextDemoStepClicked = onIndoorDemoClick,
+                demoActionLabel = indoorDemoAction
             )
         }
     }
@@ -144,312 +212,135 @@ fun EyesFreeScreen(
                 onDismissManualAddressDialog()
                 onIndoorDemoClick()
             },
+            demoActionLabel = indoorDemoAction,
             onDismiss = onDismissManualAddressDialog
         )
     }
 }
 
 @Composable
-private fun TelemetryProjectorBar(
-    uiState: MainUiState,
-    onIndoorDemoClick: () -> Unit,
-    onOpenMockSheet: () -> Unit
-) {
-    val dist = uiState.caneDistanceCm
-    val (distText, distBg, distSpeech) = when {
-        dist == null -> Triple("--", Color(0xFF1E293B), "Дистанция трости: нет данных")
-        dist <= 0 -> Triple("> 200 СМ", Color(0xFF14532D), "Дистанция трости: более 200 сантиметров")
-        dist in 1 until 60 -> Triple("$dist СМ", Color(0xFFB91C1C), "Критическая дистанция: $dist сантиметров")
-        else -> Triple("$dist СМ", Color(0xFF166534), "Дистанция трости: $dist сантиметров")
+private fun CaneTelemetryPanel(uiState: MainUiState) {
+    val colors = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    val sonar = uiState.sonarDisplay()
+    val critical = sonar.state == SonarState.CRITICAL
+    val (sonarLabel, reading) = when (sonar.state) {
+        SonarState.NO_DATA -> "Сонар" to "Нет данных"
+        SonarState.NO_ECHO -> "Сонар" to "Нет эха"
+        SonarState.CRITICAL -> "Стоп, препятствие" to "${sonar.distanceCm} см"
+        SonarState.MEASURED -> "Сонар" to "${sonar.distanceCm} см"
     }
-
-    val dirText = when (uiState.caneDirection) {
-        CaneDirection.LEFT -> "ЛЕВО"
-        CaneDirection.CENTER -> "ПРЯМО"
-        CaneDirection.RIGHT -> "ПРАВО"
+    val spokenReading = sonar.distanceCm?.let { "$it сантиметров" } ?: reading
+    val connection = when {
+        uiState.isMockCaneActive -> "Виртуальная трость"
+        else -> when (uiState.bluetoothStatus) {
+            BluetoothConnectionStatus.DISCONNECTED -> "Bluetooth отключен"
+            BluetoothConnectionStatus.CONNECTING -> "Подключение Bluetooth..."
+            BluetoothConnectionStatus.CONNECTED -> "Bluetooth подключен"
+            BluetoothConnectionStatus.DEMO_MODE -> "Демо-режим Bluetooth"
+            BluetoothConnectionStatus.PERMISSION_REQUIRED -> "Нужен доступ к Bluetooth"
+            BluetoothConnectionStatus.ERROR -> "Ошибка связи Bluetooth"
+        }
     }
-
-    val (btLabel, btColor) = when {
-        uiState.isMockCaneActive -> "MOCK" to Color(0xFF0F766E)
-        uiState.bluetoothStatus == BluetoothConnectionStatus.CONNECTED -> "BT OK" to Color(0xFF166534)
-        uiState.bluetoothStatus == BluetoothConnectionStatus.DEMO_MODE -> "DEMO" to Color(0xFF1D4ED8)
-        else -> "BT OFF" to Color(0xFF334155)
+    val direction = when (uiState.caneDirection) {
+        CaneDirection.LEFT -> "Влево"
+        CaneDirection.CENTER -> "Прямо"
+        CaneDirection.RIGHT -> "Вправо"
     }
+    val tilt = if (sonar.state == SonarState.NO_DATA) "Нет данных" else direction
+    val readingColor = if (critical) colors.onErrorContainer else colors.onSurface
 
     Surface(
-        color = StripSurface,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, StripBorder),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth(),
+        color = colors.surface,
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, colors.outlineVariant)
+    ) {
+        Column {
+            Surface(
+                color = if (critical) colors.errorContainer else colors.surfaceVariant,
+                contentColor = readingColor,
+                shape = MaterialTheme.shapes.small,
+                border = if (critical) BorderStroke(2.dp, colors.error) else null,
+                modifier = Modifier
+                    .padding(8.dp)
+                    .fillMaxWidth()
+                    .clearAndSetSemantics { contentDescription = "$sonarLabel. $spokenReading" }
+            ) {
+                Row(
+                    Modifier.heightIn(min = 82.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(24.dp)) {
+                        val icon = if (critical) R.drawable.ic_eyes_free_warning else R.drawable.ic_eyes_free_sonar
+                        Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(24.dp))
+                    }
+                    Column {
+                        Text(sonarLabel, style = type.titleMedium)
+                        Text(reading, style = if (sonar.distanceCm != null) TelemetryReading else type.titleLarge)
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    connection,
+                    style = type.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                    modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }
+                )
+                Text(
+                    "Наклон: $tilt",
+                    style = type.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EyesFreeAction(
+    title: String,
+    detail: String,
+    @DrawableRes icon: Int,
+    minHeight: Dp,
+    container: Color,
+    foreground: Color,
+    outline: Color,
+    onClick: () -> Unit,
+    enabled: Boolean,
+    status: String? = null,
+    announceChanges: Boolean = false
+) {
+    val type = MaterialTheme.typography
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth().heightIn(min = minHeight).semantics {
+            role = Role.Button
+            if (announceChanges) liveRegion = LiveRegionMode.Polite
+        },
+        shape = MaterialTheme.shapes.large,
+        color = container,
+        contentColor = foreground,
+        border = BorderStroke(2.dp, outline)
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(distBg)
-                    .padding(horizontal = 10.dp, vertical = 10.dp)
-                    .semantics { contentDescription = distSpeech }
-            ) {
-                Text(
-                    text = distText,
-                    color = Color(0xFFFFFFFF),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Black
-                )
+            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(24.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, style = type.titleLarge)
+                if (status != null) Text(status, style = type.titleMedium)
+                Text(detail, style = type.bodyLarge)
             }
-
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF1E293B))
-                    .padding(horizontal = 8.dp, vertical = 10.dp)
-                    .semantics { contentDescription = "Направление трости: $dirText" }
-            ) {
-                Text(
-                    text = dirText,
-                    color = Color(0xFFF8FAFC),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(btColor)
-                    .padding(horizontal = 8.dp, vertical = 10.dp)
-                    .semantics {
-                        liveRegion = LiveRegionMode.Polite
-                        contentDescription = "Статус связи трости: $btLabel"
-                    }
-            ) {
-                Text(
-                    text = btLabel,
-                    color = Color(0xFFFFFFFF),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            Spacer(modifier = Modifier.weight(1f))
-
-            Button(
-                onClick = onIndoorDemoClick,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (uiState.isIndoorDemoActive) Color(0xFF2563EB) else Color(0xFF1E293B),
-                    contentColor = Color(0xFFF8FAFC)
-                ),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .semantics {
-                        contentDescription = if (uiState.isIndoorDemoActive) {
-                            "Демо-маршрут активен: перейти к следующему шагу"
-                        } else {
-                            "Запустить демо-маршрут по Бишкеку"
-                        }
-                    }
-            ) {
-                Text(
-                    text = "Демо",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            Button(
-                onClick = onOpenMockSheet,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (uiState.isMockCaneActive) Color(0xFF0F766E) else Color(0xFF1E293B),
-                    contentColor = Color(0xFFF8FAFC)
-                ),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .semantics {
-                        contentDescription = "Открыть панель виртуальной трости"
-                    }
-            ) {
-                Text(
-                    text = "Mock",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun VoiceNavigationSurface(
-    uiState: MainUiState,
-    onVoiceRouteClick: () -> Unit,
-    onStopRouteClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val bgColor by animateColorAsState(
-        targetValue = if (uiState.isListeningVoice) RouteListeningSurface else RouteIndigoSurface,
-        label = "voiceBg"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (uiState.isListeningVoice) RouteListeningBorder else RouteIndigoBorder,
-        label = "voiceBorder"
-    )
-
-    val headingText = if (uiState.isListeningVoice) "Слушаю..." else "Маршрут голосом"
-    val progress = uiState.routeProgress
-
-    val detailText = when {
-        uiState.isListeningVoice -> "Произнесите пункт назначения в Бишкеке"
-        progress.isActive -> "Шаг ${progress.currentStepIndex + 1}/${progress.totalSteps}: ${progress.currentInstruction}"
-        progress.hasArrived -> progress.currentInstruction
-        uiState.statusBanner.isNotBlank() -> uiState.statusBanner
-        else -> "Нажмите в любую область и назовите адрес"
-    }
-
-    val talkBackDesc = if (progress.isActive) {
-        "$headingText. $detailText. Нажмите для нового голосового ввода маршрута"
-    } else {
-        "$headingText. $detailText"
-    }
-
-    Surface(
-        color = bgColor,
-        shape = RoundedCornerShape(24.dp),
-        border = BorderStroke(2.dp, borderColor),
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .clickable(
-                role = Role.Button,
-                onClick = onVoiceRouteClick
-            )
-            .semantics {
-                role = Role.Button
-                contentDescription = talkBackDesc
-            }
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(22.dp)
-        ) {
-            Column(
-                modifier = Modifier.align(Alignment.Center),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = headingText,
-                    color = if (uiState.isListeningVoice) Color(0xFFFEF3C7) else Color(0xFFF8FAFC),
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = detailText,
-                    color = if (uiState.isListeningVoice) Color(0xFFFDE68A) else Color(0xFFE0E7FF),
-                    fontSize = if (progress.isActive || progress.hasArrived) 20.sp else 17.sp,
-                    fontWeight = if (progress.isActive) FontWeight.SemiBold else FontWeight.Medium,
-                    textAlign = TextAlign.Center,
-                    lineHeight = 26.sp,
-                    modifier = Modifier.semantics {
-                        liveRegion = LiveRegionMode.Polite
-                    }
-                )
-            }
-
-            if (progress.isActive) {
-                Button(
-                    onClick = onStopRouteClick,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF991B1B),
-                        contentColor = Color(0xFFFFFFFF)
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .heightIn(min = 48.dp)
-                        .semantics {
-                            contentDescription = "Остановить текущий маршрут"
-                        }
-                ) {
-                    Text(
-                        text = "Стоп маршрут",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DescribeSceneSurface(
-    uiState: MainUiState,
-    onDescribeAheadClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val detailText = when {
-        uiState.isVisionSnapshotPending -> "Анализирую кадр..."
-        uiState.lastSceneDescription.isNotBlank() -> uiState.lastSceneDescription
-        else -> "Нажмите для описания препятствий по одному кадру"
-    }
-
-    Surface(
-        color = VisionTealSurface,
-        shape = RoundedCornerShape(24.dp),
-        border = BorderStroke(2.dp, VisionTealBorder),
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .clickable(
-                role = Role.Button,
-                onClick = onDescribeAheadClick
-            )
-            .semantics {
-                role = Role.Button
-                contentDescription = "Что передо мной? $detailText"
-            }
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(22.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = "Что передо мной?",
-                color = Color(0xFFF0FDFA),
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = detailText,
-                color = Color(0xFFCCFBF1),
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Medium,
-                textAlign = TextAlign.Center,
-                lineHeight = 26.sp,
-                modifier = Modifier.semantics {
-                    liveRegion = LiveRegionMode.Polite
-                }
-            )
         }
     }
 }
@@ -458,102 +349,99 @@ private fun DescribeSceneSurface(
 private fun ManualDestinationFallbackDialog(
     onSubmit: (String) -> Unit,
     onStartBishkekDemo: () -> Unit,
+    demoActionLabel: String,
     onDismiss: () -> Unit
 ) {
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF0F172A),
-        titleContentColor = Color(0xFFF8FAFC),
-        textContentColor = Color(0xFFE2E8F0),
-        title = {
-            Text(
-                text = "Пункт назначения",
-                fontWeight = FontWeight.Bold
-            )
-        },
+        title = { Text("Пункт назначения") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Сервис голосового ввода недоступен на этом устройстве. Введите адрес или запустите демо-маршрут по Бишкеку."
-                )
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Голосовой ввод недоступен. Введите адрес в Бишкеке.")
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
                     singleLine = true,
-                    label = { Text("Адрес в Бишкеке") },
+                    label = { Text("Адрес") },
                     modifier = Modifier.fillMaxWidth()
                 )
+                OutlinedButton(
+                    onClick = onStartBishkekDemo,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                ) {
+                    Text(demoActionLabel)
+                }
             }
         },
         confirmButton = {
             Button(
-                onClick = {
-                    if (query.isNotBlank()) {
-                        onSubmit(query)
-                    } else {
-                        onStartBishkekDemo()
-                    }
-                }
+                onClick = { onSubmit(query.trim()) },
+                enabled = query.isNotBlank(),
+                modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Text(if (query.isNotBlank()) "Построить маршрут" else "Демо по Бишкеку")
+                Text("Построить маршрут")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Отмена", color = Color(0xFFCBD5E1))
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text("Отмена")
             }
         }
     )
 }
 
-@Preview(showBackground = true, widthDp = 412, heightDp = 892)
+@Preview(name = "Телеметрия", showBackground = true, widthDp = 412, heightDp = 892)
 @Composable
-fun EyesFreeScreenIdlePreview() {
-    ArgusTheme {
-        EyesFreeScreen(
-            uiState = MainUiState(
-                hasCameraPermission = true,
-                caneDistanceCm = 120,
-                caneDirection = CaneDirection.CENTER,
-                bluetoothStatus = BluetoothConnectionStatus.CONNECTED
-            ),
-            onVoiceRouteClick = {},
-            onManualDestinationSubmit = {},
-            onStopRouteClick = {},
-            onDescribeAheadClick = {},
-            onIndoorDemoClick = {},
-            onToggleMockCane = {},
-            onMockDistanceChanged = {},
-            onMockDirectionChanged = {}
-        )
-    }
-}
+private fun EyesFreeScreenIdlePreview() = EyesFreePreview(
+    MainUiState(hasCameraPermission = true, caneDistanceCm = 120, bluetoothStatus = BluetoothConnectionStatus.CONNECTED)
+)
 
-@Preview(showBackground = true, widthDp = 412, heightDp = 892)
+@Preview(
+    name = "P1 и маршрут, крупный шрифт",
+    showBackground = true,
+    widthDp = 360,
+    heightDp = 800,
+    fontScale = 1.6f,
+    uiMode = Configuration.UI_MODE_NIGHT_YES
+)
 @Composable
-fun EyesFreeScreenCriticalAndRoutePreview() {
+private fun EyesFreeScreenCriticalAndRoutePreview() = EyesFreePreview(
+    MainUiState(
+        hasCameraPermission = true,
+        caneDistanceCm = 38,
+        caneDirection = CaneDirection.LEFT,
+        isMockCaneActive = true,
+        isIndoorDemoActive = true,
+        routeProgress = RouteProgress(
+            isActive = true,
+            currentStepIndex = 1,
+            totalSteps = 5,
+            currentInstruction = "Поверните направо на аллею Дубового парка, 80 метров"
+        )
+    )
+)
+
+@Preview(name = "Нет связи, голосовой ввод", showBackground = true, widthDp = 360, heightDp = 640)
+@Composable
+private fun EyesFreeScreenListeningPreview() = EyesFreePreview(MainUiState(isListeningVoice = true))
+
+@Preview(name = "Нет эха, ручной ввод", showBackground = true, widthDp = 412, heightDp = 892)
+@Composable
+private fun EyesFreeScreenManualPreview() = EyesFreePreview(
+    MainUiState(caneDistanceCm = -1, bluetoothStatus = BluetoothConnectionStatus.CONNECTED),
+    showManualAddressDialog = true
+)
+
+@Composable
+private fun EyesFreePreview(uiState: MainUiState, showManualAddressDialog: Boolean = false) {
     ArgusTheme {
         EyesFreeScreen(
-            uiState = MainUiState(
-                hasCameraPermission = true,
-                caneDistanceCm = 38,
-                caneDirection = CaneDirection.LEFT,
-                isMockCaneActive = true,
-                mockDistanceCm = 38,
-                mockDirection = CaneDirection.LEFT,
-                isIndoorDemoActive = true,
-                routeProgress = RouteProgress(
-                    isActive = true,
-                    destinationName = "Дубовый парк",
-                    currentStepIndex = 1,
-                    totalSteps = 5,
-                    currentInstruction = "Поверните направо на аллею Дубового парка, 80 метров",
-                    distanceToNextMeters = 80.0
-                ),
-                lastSceneDescription = "Впереди дверной проем, прямо рядом стул"
-            ),
+            uiState = uiState,
             onVoiceRouteClick = {},
             onManualDestinationSubmit = {},
             onStopRouteClick = {},
@@ -561,7 +449,8 @@ fun EyesFreeScreenCriticalAndRoutePreview() {
             onIndoorDemoClick = {},
             onToggleMockCane = {},
             onMockDistanceChanged = {},
-            onMockDirectionChanged = {}
+            onMockDirectionChanged = {},
+            showManualAddressDialog = showManualAddressDialog
         )
     }
 }

@@ -3,34 +3,34 @@ package com.project.argus.ui.eyesfree
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.project.argus.domain.audio.AudioPriorityRouter
 import com.project.argus.domain.model.CaneDirection
+import com.project.argus.ui.theme.TelemetryReading
 import kotlin.math.roundToInt
 
-// Compact AVD emulator and jury demo control panel driving MockCaneSource and IndoorDemoController.
 @Composable
 fun MockCaneDebugPanel(
     isMockCaneActive: Boolean,
@@ -40,187 +40,97 @@ fun MockCaneDebugPanel(
     onDistanceChanged: (Int) -> Unit,
     onDirectionChanged: (CaneDirection) -> Unit,
     onNextDemoStepClicked: () -> Unit,
+    demoActionLabel: String,
     modifier: Modifier = Modifier
 ) {
-    val sliderValue = mockDistanceCm.coerceIn(5, 200).toFloat()
-
+    val colors = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        Text("Виртуальная трость", style = type.titleLarge, modifier = Modifier.semantics { heading() })
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .toggleable(value = isMockCaneActive, role = Role.Switch, onValueChange = onToggleMockCane),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "Виртуальная трость (Mock)",
-                color = Color(0xFFF8FAFC),
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Switch(
-                checked = isMockCaneActive,
-                onCheckedChange = onToggleMockCane,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color(0xFF0A0E14),
-                    checkedTrackColor = Color(0xFF2DD4BF),
-                    uncheckedThumbColor = Color(0xFFCBD5E1),
-                    uncheckedTrackColor = Color(0xFF1E293B)
-                ),
-                modifier = Modifier.semantics {
-                    contentDescription = if (isMockCaneActive) {
-                        "Виртуальная трость включена"
-                    } else {
-                        "Виртуальная трость выключена"
-                    }
-                }
-            )
+            Text("Использовать Mock", modifier = Modifier.weight(1f))
+            Switch(checked = isMockCaneActive, onCheckedChange = null)
         }
 
-        Text(
-            text = if (mockDistanceCm <= 0) "Дистанция: > 200 см" else "Дистанция: $mockDistanceCm см",
-            color = if (mockDistanceCm in 1 until 60) Color(0xFFFCA5A5) else Color(0xFFE2E8F0),
-            fontSize = 22.sp,
-            fontWeight = FontWeight.ExtraBold
-        )
-
+        val critical = mockDistanceCm in 1 until AudioPriorityRouter.CRITICAL_SONAR_THRESHOLD_CM
+        Column {
+            Text(if (critical) "Стоп, препятствие" else "Дистанция сонара", style = type.titleMedium)
+            Text(
+                if (mockDistanceCm > 0) "$mockDistanceCm см" else "Нет эха",
+                color = if (critical) colors.error else colors.onSurface,
+                style = TelemetryReading
+            )
+        }
         Slider(
-            value = sliderValue,
+            value = mockDistanceCm.coerceIn(5, 200).toFloat(),
             onValueChange = { onDistanceChanged(it.roundToInt()) },
             valueRange = 5f..200f,
-            colors = SliderDefaults.colors(
-                thumbColor = Color(0xFF2DD4BF),
-                activeTrackColor = Color(0xFF2DD4BF),
-                inactiveTrackColor = Color(0xFF334155)
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics {
-                    contentDescription = "Ползунок дистанции виртуальной трости: $mockDistanceCm сантиметров"
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics {
+                contentDescription = "Дистанция виртуальной трости, в сантиметрах"
+            }
+        )
+
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            for (distance in listOf(30, 55, 120)) {
+                OutlinedButton(
+                    onClick = { onDistanceChanged(distance) },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    shape = MaterialTheme.shapes.small
+                ) {
+                    Text("$distance см")
                 }
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            PresetButton(
-                label = "30 см (P1)",
-                containerColor = Color(0xFF991B1B),
-                onClick = { onDistanceChanged(30) },
-                modifier = Modifier.weight(1f)
-            )
-            PresetButton(
-                label = "55 см (P1)",
-                containerColor = Color(0xFFB45309),
-                onClick = { onDistanceChanged(55) },
-                modifier = Modifier.weight(1f)
-            )
-            PresetButton(
-                label = "120 см (OK)",
-                containerColor = Color(0xFF166534),
-                onClick = { onDistanceChanged(120) },
-                modifier = Modifier.weight(1f)
-            )
+            }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        Text("Наклон", style = type.titleMedium)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            DirectionChoiceButton(
-                label = "LEFT",
-                selected = mockDirection == CaneDirection.LEFT,
-                onClick = { onDirectionChanged(CaneDirection.LEFT) },
-                modifier = Modifier.weight(1f)
-            )
-            DirectionChoiceButton(
-                label = "CENTER",
-                selected = mockDirection == CaneDirection.CENTER,
-                onClick = { onDirectionChanged(CaneDirection.CENTER) },
-                modifier = Modifier.weight(1f)
-            )
-            DirectionChoiceButton(
-                label = "RIGHT",
-                selected = mockDirection == CaneDirection.RIGHT,
-                onClick = { onDirectionChanged(CaneDirection.RIGHT) },
-                modifier = Modifier.weight(1f)
-            )
+            for ((direction, label) in listOf(
+                CaneDirection.LEFT to "Влево",
+                CaneDirection.CENTER to "Прямо",
+                CaneDirection.RIGHT to "Вправо"
+            )) {
+                val isSelected = mockDirection == direction
+                OutlinedButton(
+                    onClick = { onDirectionChanged(direction) },
+                    modifier = Modifier.heightIn(min = 48.dp).semantics { selected = isSelected },
+                    border = BorderStroke(
+                        if (isSelected) 2.dp else 1.dp,
+                        if (isSelected) colors.secondary else colors.outline
+                    ),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    shape = MaterialTheme.shapes.small
+                ) {
+                    Text(label)
+                }
+            }
         }
 
-        Button(
+        OutlinedButton(
             onClick = onNextDemoStepClicked,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF1D4ED8),
-                contentColor = Color(0xFFF8FAFC)
-            ),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 52.dp)
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            shape = MaterialTheme.shapes.small
         ) {
-            Text(
-                text = "Следующий шаг демо",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold
-            )
+            Text(demoActionLabel)
         }
-
-        Spacer(modifier = Modifier.height(8.dp))
-    }
-}
-
-@Composable
-private fun PresetButton(
-    label: String,
-    containerColor: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Button(
-        onClick = onClick,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = containerColor,
-            contentColor = Color(0xFFFFFFFF)
-        ),
-        shape = RoundedCornerShape(10.dp),
-        modifier = modifier.heightIn(min = 48.dp)
-    ) {
-        Text(
-            text = label,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Bold
-        )
-    }
-}
-
-@Composable
-private fun DirectionChoiceButton(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    OutlinedButton(
-        onClick = onClick,
-        colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = if (selected) Color(0xFF0F766E) else Color(0xFF111827),
-            contentColor = Color(0xFFF8FAFC)
-        ),
-        border = BorderStroke(
-            width = if (selected) 2.dp else 1.dp,
-            color = if (selected) Color(0xFF2DD4BF) else Color(0xFF475569)
-        ),
-        shape = RoundedCornerShape(10.dp),
-        modifier = modifier.heightIn(min = 48.dp)
-    ) {
-        Text(
-            text = label,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold
-        )
     }
 }
