@@ -1,0 +1,125 @@
+package com.project.argus
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import com.project.argus.domain.bluetooth.BluetoothConnectionStatus
+import com.project.argus.domain.navigation.RouteProgress
+import com.project.argus.ui.eyesfree.EyesFreeScreen
+import com.project.argus.ui.main.MainUiState
+import com.project.argus.ui.theme.ArgusTheme
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+
+class EyesFreeScreenTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun criticalReadingAndBothActionsAreReachableWithLargeText() {
+        var voiceClicks = 0
+        var sceneClicks = 0
+        var stopClicks = 0
+        compose.setContent {
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(density, fontScale = 2f)) {
+                Box(Modifier.width(320.dp)) {
+                    TestScreen(
+                        MainUiState(
+                            hasCameraPermission = true,
+                            isMockCaneActive = true,
+                            isIndoorDemoActive = true,
+                            caneDistanceCm = 59,
+                            routeProgress = RouteProgress(
+                                isActive = true,
+                                totalSteps = 4,
+                                currentInstruction = "Поверните направо на аллею Дубового парка, 80 метров"
+                            )
+                        ),
+                        onVoice = { voiceClicks++ },
+                        onScene = { sceneClicks++ },
+                        onStop = { stopClicks++ }
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithContentDescription("Стоп, препятствие. 59 сантиметров").assertIsDisplayed()
+        compose.onNodeWithText("Демо · шаг 1 из 4").assertExists()
+        compose.onNode(hasText("Маршрут голосом") and hasClickAction())
+            .performScrollTo().assertHeightIsAtLeast(112.dp).performClick()
+        compose.onNode(hasText("Что передо мной?") and hasClickAction())
+            .performScrollTo().assertHeightIsAtLeast(112.dp).performClick()
+        compose.onNodeWithText("Остановить маршрут").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+
+        compose.runOnIdle {
+            assertEquals(1, voiceClicks)
+            assertEquals(1, sceneClicks)
+            assertEquals(1, stopClicks)
+        }
+    }
+
+    @Test
+    fun listeningCameraPermissionAndLinkLossKeepTheirOwnLabels() {
+        val state = mutableStateOf(
+            MainUiState(
+                bluetoothStatus = BluetoothConnectionStatus.CONNECTED,
+                caneDistanceCm = -1,
+                isListeningVoice = true
+            )
+        )
+        compose.setContent { TestScreen(state.value) }
+
+        compose.onNodeWithContentDescription("Сонар. Нет эха").assertExists()
+        compose.onNodeWithText("Слушаю. Назовите адрес в Бишкеке.").assertIsNotEnabled()
+        compose.onNodeWithText("Нажмите, чтобы разрешить доступ к камере").assertExists()
+
+        compose.runOnIdle {
+            state.value = state.value.copy(
+                bluetoothStatus = BluetoothConnectionStatus.DISCONNECTED,
+                isListeningVoice = false
+            )
+        }
+        compose.onNodeWithContentDescription("Сонар. Нет данных").assertExists()
+        compose.onNodeWithText("Bluetooth отключен").assertExists()
+    }
+}
+
+@Composable
+private fun TestScreen(
+    state: MainUiState,
+    onVoice: () -> Unit = {},
+    onScene: () -> Unit = {},
+    onStop: () -> Unit = {}
+) {
+    ArgusTheme {
+        EyesFreeScreen(
+            uiState = state,
+            onVoiceRouteClick = onVoice,
+            onManualDestinationSubmit = {},
+            onStopRouteClick = onStop,
+            onDescribeAheadClick = onScene,
+            onIndoorDemoClick = {},
+            onToggleMockCane = {},
+            onMockDistanceChanged = {},
+            onMockDirectionChanged = {}
+        )
+    }
+}
