@@ -8,11 +8,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -38,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -83,40 +89,45 @@ fun EyesFreeScreen(
     val listening = uiState.isListeningVoice
     val indoorDemoAction = if (uiState.isIndoorDemoActive) "Следующий шаг демо" else "Демо-маршрут"
 
+    val routeDetail = when {
+        listening -> "Слушаю. Назовите адрес в Бишкеке."
+        progress.isActive -> progress.currentInstruction
+        progress.hasArrived -> progress.currentInstruction
+        uiState.statusBanner.isNotBlank() -> uiState.statusBanner
+        else -> "Нажмите и назовите адрес в Бишкеке"
+    }
+    val routeStatus = if (progress.isActive && !listening) {
+        val source = if (uiState.isIndoorDemoActive) "Демо" else "Маршрут"
+        "$source · шаг ${progress.currentStepIndex + 1} из ${progress.totalSteps}"
+    } else {
+        null
+    }
+    val visionDetail = when {
+        !uiState.hasCameraPermission && cameraNeedsSettings -> "Откройте настройки и разрешите доступ к камере"
+        !uiState.hasCameraPermission -> "Нажмите, чтобы разрешить доступ к камере"
+        uiState.isVisionSnapshotPending -> "Анализирую кадр..."
+        uiState.lastSceneDescription.isNotBlank() -> uiState.lastSceneDescription
+        else -> "Описать обстановку по кадру с камеры"
+    }
+
     BoxWithConstraints(
-        modifier = modifier.fillMaxSize().background(colors.background),
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .navigationBarsPadding()
+            .imePadding(),
         contentAlignment = Alignment.TopCenter
     ) {
-        val actionHeight = ((maxHeight - 330.dp) / 2).coerceIn(112.dp, 210.dp)
-        Column(
-            modifier = Modifier
-                .widthIn(max = 560.dp)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                "Argus",
-                color = colors.onBackground,
-                style = type.headlineMedium,
-                modifier = Modifier.semantics { heading() }
-            )
-            CaneTelemetryPanel(uiState)
+        val fontScale = LocalDensity.current.fontScale
+        val layout = resolveEyesFreeLayout(
+            maxWidthDp = maxWidth.value.toInt(),
+            maxHeightDp = maxHeight.value.toInt(),
+            fontScale = fontScale
+        )
+        val actionHeight = layout.actionMinHeightDp.dp
 
-            val routeDetail = when {
-                listening -> "Слушаю. Назовите адрес в Бишкеке."
-                progress.isActive -> progress.currentInstruction
-                progress.hasArrived -> progress.currentInstruction
-                uiState.statusBanner.isNotBlank() -> uiState.statusBanner
-                else -> "Нажмите и назовите адрес в Бишкеке"
-            }
-            val routeStatus = if (progress.isActive && !listening) {
-                val source = if (uiState.isIndoorDemoActive) "Демо" else "Маршрут"
-                "$source · шаг ${progress.currentStepIndex + 1} из ${progress.totalSteps}"
-            } else {
-                null
-            }
+        @Composable
+        fun VoiceRouteAction(actionModifier: Modifier = Modifier) {
             EyesFreeAction(
                 title = "Маршрут голосом",
                 detail = routeDetail,
@@ -128,16 +139,13 @@ fun EyesFreeScreen(
                 outline = if (listening) colors.tertiary else colors.primary,
                 enabled = !listening,
                 announceChanges = listening,
-                onClick = onVoiceRouteClick
+                onClick = onVoiceRouteClick,
+                modifier = actionModifier
             )
+        }
 
-            val visionDetail = when {
-                !uiState.hasCameraPermission && cameraNeedsSettings -> "Откройте настройки и разрешите доступ к камере"
-                !uiState.hasCameraPermission -> "Нажмите, чтобы разрешить доступ к камере"
-                uiState.isVisionSnapshotPending -> "Анализирую кадр..."
-                uiState.lastSceneDescription.isNotBlank() -> uiState.lastSceneDescription
-                else -> "Описать обстановку по кадру с камеры"
-            }
+        @Composable
+        fun DescribeSceneAction(actionModifier: Modifier = Modifier) {
             EyesFreeAction(
                 title = "Что передо мной?",
                 detail = visionDetail,
@@ -147,38 +155,125 @@ fun EyesFreeScreen(
                 foreground = colors.onSecondaryContainer,
                 outline = colors.secondary,
                 enabled = !uiState.isVisionSnapshotPending,
-                onClick = onDescribeAheadClick
+                onClick = onDescribeAheadClick,
+                modifier = actionModifier
             )
+        }
 
-            if (progress.isActive) {
-                OutlinedButton(
-                    onClick = onStopRouteClick,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    shape = MaterialTheme.shapes.small
+        when (layout.mode) {
+            EyesFreeLayoutMode.LANDSCAPE_TWO_PANE -> {
+                Row(
+                    modifier = Modifier
+                        .widthIn(max = layout.maxContentWidthDp.dp)
+                        .fillMaxSize()
+                        .padding(horizontal = layout.horizontalPaddingDp.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Text("Остановить маршрут")
+                    Column(
+                        modifier = Modifier
+                            .weight(0.46f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            "Argus",
+                            color = colors.onBackground,
+                            style = type.headlineMedium,
+                            modifier = Modifier.semantics { heading() }
+                        )
+                        CaneTelemetryPanel(uiState = uiState, stackMeta = layout.stackTelemetryMeta)
+                        if (progress.isActive) {
+                            StopRouteButton(onStopRouteClick = onStopRouteClick)
+                        }
+                        SecondaryControls(
+                            stacked = layout.stackSecondaryControls,
+                            indoorDemoAction = indoorDemoAction,
+                            isMockCaneActive = uiState.isMockCaneActive,
+                            onIndoorDemoClick = onIndoorDemoClick,
+                            onOpenMockSheet = { showMockSheet = true }
+                        )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(0.54f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        VoiceRouteAction()
+                        DescribeSceneAction()
+                    }
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = onIndoorDemoClick,
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    shape = MaterialTheme.shapes.small,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+            EyesFreeLayoutMode.TABLET_WIDE -> {
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = layout.maxContentWidthDp.dp)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = layout.horizontalPaddingDp.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Text(indoorDemoAction)
+                    Text(
+                        "Argus",
+                        color = colors.onBackground,
+                        style = type.headlineMedium,
+                        modifier = Modifier.semantics { heading() }
+                    )
+                    CaneTelemetryPanel(uiState = uiState, stackMeta = layout.stackTelemetryMeta)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Max),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        VoiceRouteAction(actionModifier = Modifier.weight(1f).fillMaxHeight())
+                        DescribeSceneAction(actionModifier = Modifier.weight(1f).fillMaxHeight())
+                    }
+                    if (progress.isActive) {
+                        StopRouteButton(onStopRouteClick = onStopRouteClick)
+                    }
+                    SecondaryControls(
+                        stacked = layout.stackSecondaryControls,
+                        indoorDemoAction = indoorDemoAction,
+                        isMockCaneActive = uiState.isMockCaneActive,
+                        onIndoorDemoClick = onIndoorDemoClick,
+                        onOpenMockSheet = { showMockSheet = true }
+                    )
                 }
+            }
 
-                OutlinedButton(
-                    onClick = { showMockSheet = true },
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics {
-                        stateDescription = if (uiState.isMockCaneActive) "Включена" else "Выключена"
-                    },
-                    shape = MaterialTheme.shapes.small,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+            EyesFreeLayoutMode.COMPACT_PORTRAIT,
+            EyesFreeLayoutMode.STANDARD_PORTRAIT -> {
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = layout.maxContentWidthDp.dp)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = layout.horizontalPaddingDp.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text("Виртуальная трость")
+                    Text(
+                        "Argus",
+                        color = colors.onBackground,
+                        style = type.headlineMedium,
+                        modifier = Modifier.semantics { heading() }
+                    )
+                    CaneTelemetryPanel(uiState = uiState, stackMeta = layout.stackTelemetryMeta)
+                    VoiceRouteAction()
+                    DescribeSceneAction()
+                    if (progress.isActive) {
+                        StopRouteButton(onStopRouteClick = onStopRouteClick)
+                    }
+                    SecondaryControls(
+                        stacked = layout.stackSecondaryControls,
+                        indoorDemoAction = indoorDemoAction,
+                        isMockCaneActive = uiState.isMockCaneActive,
+                        onIndoorDemoClick = onIndoorDemoClick,
+                        onOpenMockSheet = { showMockSheet = true }
+                    )
                 }
             }
         }
@@ -219,7 +314,75 @@ fun EyesFreeScreen(
 }
 
 @Composable
-private fun CaneTelemetryPanel(uiState: MainUiState) {
+private fun StopRouteButton(onStopRouteClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onStopRouteClick,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        shape = MaterialTheme.shapes.small
+    ) {
+        Text("Остановить маршрут")
+    }
+}
+
+@Composable
+private fun SecondaryControls(
+    stacked: Boolean,
+    indoorDemoAction: String,
+    isMockCaneActive: Boolean,
+    onIndoorDemoClick: () -> Unit,
+    onOpenMockSheet: () -> Unit
+) {
+    val mockStateDescription = if (isMockCaneActive) "Включена" else "Выключена"
+    if (stacked) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = onIndoorDemoClick,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                shape = MaterialTheme.shapes.small,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+            ) {
+                Text(indoorDemoAction)
+            }
+            OutlinedButton(
+                onClick = onOpenMockSheet,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics {
+                    stateDescription = mockStateDescription
+                },
+                shape = MaterialTheme.shapes.small,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+            ) {
+                Text("Виртуальная трость")
+            }
+        }
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = onIndoorDemoClick,
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                shape = MaterialTheme.shapes.small,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+            ) {
+                Text(indoorDemoAction)
+            }
+            OutlinedButton(
+                onClick = onOpenMockSheet,
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics {
+                    stateDescription = mockStateDescription
+                },
+                shape = MaterialTheme.shapes.small,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+            ) {
+                Text("Виртуальная трость")
+            }
+        }
+    }
+}
+
+@Composable
+private fun CaneTelemetryPanel(
+    uiState: MainUiState,
+    stackMeta: Boolean = false
+) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val sonar = uiState.sonarDisplay()
@@ -282,22 +445,41 @@ private fun CaneTelemetryPanel(uiState: MainUiState) {
                     }
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    connection,
-                    style = type.bodyMedium,
-                    color = colors.onSurfaceVariant,
-                    modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }
-                )
-                Text(
-                    "Наклон: $tilt",
-                    style = type.bodyMedium,
-                    color = colors.onSurfaceVariant,
-                    modifier = Modifier.weight(1f)
-                )
+            if (stackMeta) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        connection,
+                        style = type.bodyMedium,
+                        color = colors.onSurfaceVariant,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                    )
+                    Text(
+                        "Наклон: $tilt",
+                        style = type.bodyMedium,
+                        color = colors.onSurfaceVariant
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        connection,
+                        style = type.bodyMedium,
+                        color = colors.onSurfaceVariant,
+                        modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }
+                    )
+                    Text(
+                        "Наклон: $tilt",
+                        style = type.bodyMedium,
+                        color = colors.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
@@ -315,13 +497,14 @@ private fun EyesFreeAction(
     onClick: () -> Unit,
     enabled: Boolean,
     status: String? = null,
-    announceChanges: Boolean = false
+    announceChanges: Boolean = false,
+    modifier: Modifier = Modifier
 ) {
     val type = MaterialTheme.typography
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.fillMaxWidth().heightIn(min = minHeight).semantics {
+        modifier = modifier.fillMaxWidth().heightIn(min = minHeight).semantics {
             role = Role.Button
             if (announceChanges) liveRegion = LiveRegionMode.Polite
         },
@@ -435,6 +618,52 @@ private fun EyesFreeScreenListeningPreview() = EyesFreePreview(MainUiState(isLis
 private fun EyesFreeScreenManualPreview() = EyesFreePreview(
     MainUiState(caneDistanceCm = -1, bluetoothStatus = BluetoothConnectionStatus.CONNECTED),
     showManualAddressDialog = true
+)
+
+@Preview(name = "Compact (320x568)", showBackground = true, widthDp = 320, heightDp = 568)
+@Composable
+private fun EyesFreeScreenCompactPreview() = EyesFreePreview(
+    MainUiState(
+        hasCameraPermission = true,
+        caneDistanceCm = 49,
+        caneDirection = CaneDirection.LEFT,
+        bluetoothStatus = BluetoothConnectionStatus.CONNECTED
+    )
+)
+
+@Preview(name = "Landscape (800x360)", showBackground = true, widthDp = 800, heightDp = 360)
+@Composable
+private fun EyesFreeScreenLandscapePreview() = EyesFreePreview(
+    MainUiState(
+        hasCameraPermission = true,
+        caneDistanceCm = 49,
+        caneDirection = CaneDirection.RIGHT,
+        isMockCaneActive = true,
+        isIndoorDemoActive = true,
+        routeProgress = RouteProgress(
+            isActive = true,
+            currentStepIndex = 0,
+            totalSteps = 4,
+            currentInstruction = "Идите прямо 120 метров"
+        )
+    )
+)
+
+@Preview(name = "Tablet (840x900)", showBackground = true, widthDp = 840, heightDp = 900)
+@Composable
+private fun EyesFreeScreenTabletPreview() = EyesFreePreview(
+    MainUiState(
+        hasCameraPermission = true,
+        caneDistanceCm = 95,
+        caneDirection = CaneDirection.CENTER,
+        bluetoothStatus = BluetoothConnectionStatus.CONNECTED,
+        routeProgress = RouteProgress(
+            isActive = true,
+            currentStepIndex = 1,
+            totalSteps = 4,
+            currentInstruction = "Поверните направо к Дубовому парку"
+        )
+    )
 )
 
 @Composable

@@ -1,6 +1,7 @@
 package com.project.argus
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -99,6 +100,46 @@ class EyesFreeScreenTest {
         }
         compose.onNodeWithContentDescription("Сонар. Нет данных").assertExists()
         compose.onNodeWithText("Bluetooth отключен").assertExists()
+    }
+
+    @Test
+    fun landscapeTwoPaneShowsTelemetryAndBothPrimaryActions() {
+        var voiceClicks = 0
+        var sceneClicks = 0
+        var stopClicks = 0
+        compose.setContent {
+            Box(Modifier.size(width = 800.dp, height = 360.dp)) {
+                TestScreen(
+                    MainUiState(
+                        hasCameraPermission = true,
+                        isMockCaneActive = true,
+                        isIndoorDemoActive = true,
+                        caneDistanceCm = 49,
+                        routeProgress = RouteProgress(
+                            isActive = true,
+                            totalSteps = 4,
+                            currentInstruction = "Идите прямо 120 метров"
+                        )
+                    ),
+                    onVoice = { voiceClicks++ },
+                    onScene = { sceneClicks++ },
+                    onStop = { stopClicks++ }
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription("Стоп, препятствие. 49 сантиметров").assertIsDisplayed()
+        compose.onNode(hasText("Маршрут голосом") and hasClickAction())
+            .assertIsDisplayed().assertHeightIsAtLeast(112.dp).performClick()
+        compose.onNode(hasText("Что передо мной?") and hasClickAction())
+            .assertIsDisplayed().assertHeightIsAtLeast(112.dp).performClick()
+        compose.onNodeWithText("Остановить маршрут").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+
+        compose.runOnIdle {
+            assertEquals(1, voiceClicks)
+            assertEquals(1, sceneClicks)
+            assertEquals(1, stopClicks)
+        }
     }
 }
 
