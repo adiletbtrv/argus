@@ -3,6 +3,7 @@ package com.project.argus.data.navigation
 import com.project.argus.domain.navigation.GeoPoint
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -183,5 +184,42 @@ class OpenRouteServiceClientTest {
         """.trimIndent()
 
         assertNull(clientWithKey.parseDirectionsResponse(outOfBoundsJson, "Парк"))
+    }
+
+    @Test
+    fun defaultBaseUrl_usesUnifiedHeigitEndpoint() {
+        assertEquals("https://api.heigit.org", OpenRouteServiceClient.DEFAULT_BASE_URL)
+    }
+
+    @Test
+    fun buildGeocodeUrl_usesPeliasPathWithFocusAndExcludesApiKeyFromQuery() {
+        val url = clientWithKey.buildGeocodeUrl(
+            query = "Дубовый парк",
+            focus = GeoPoint(latitude = 42.8746, longitude = 74.5698)
+        )
+
+        assertTrue(url.startsWith("https://api.heigit.org/pelias/v1/search?text="))
+        assertTrue(url.contains("&focus.point.lat=42.8746"))
+        assertTrue(url.contains("&focus.point.lon=74.5698"))
+        assertTrue(url.contains("&boundary.country=KG"))
+        assertTrue(url.contains("&size=1"))
+        assertFalse("API key must be sent in Authorization header, never in URL query", url.contains("api_key"))
+        assertFalse("Raw API key value must never appear in URL", url.contains("test-ors-key"))
+    }
+
+    @Test
+    fun buildDirectionsUrl_usesHeigitFootWalkingGeoJsonEndpointAndTrimsTrailingSlash() {
+        assertEquals(
+            "https://api.heigit.org/openrouteservice/v2/directions/foot-walking/geojson",
+            clientWithKey.buildDirectionsUrl()
+        )
+        val customClient = OpenRouteServiceClient(
+            apiKey = "test-ors-key",
+            baseUrl = "https://proxy.example.org/"
+        )
+        assertEquals(
+            "https://proxy.example.org/openrouteservice/v2/directions/foot-walking/geojson",
+            customClient.buildDirectionsUrl()
+        )
     }
 }

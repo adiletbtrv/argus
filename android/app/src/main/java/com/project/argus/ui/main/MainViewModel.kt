@@ -57,6 +57,7 @@ class MainViewModel(
 
     private var initialReadySpoken = false
     private var voiceRouteJob: Job? = null
+    private var latestLocation: GeoPoint = RouteProvider.BISHKEK_CENTER
 
     init {
         // Real Bluetooth cane telemetry stream
@@ -260,12 +261,13 @@ class MainViewModel(
     }
 
     fun onLocationUpdated(point: GeoPoint) {
+        latestLocation = point
         routeEngine.updateLocation(point)
     }
 
     fun onVoiceDestinationRecognized(
         query: String,
-        currentLocation: GeoPoint = RouteProvider.BISHKEK_CENTER
+        currentLocation: GeoPoint? = null
     ) {
         _uiState.update { current ->
             current.copy(
@@ -279,6 +281,7 @@ class MainViewModel(
             return
         }
 
+        val origin = currentLocation ?: latestLocation
         voiceRouteJob?.cancel()
         voiceRouteJob = viewModelScope.launch(defaultDispatcher) {
             _uiState.update { it.copy(statusBanner = "Поиск маршрута: $cleanQuery") }
@@ -288,14 +291,14 @@ class MainViewModel(
                 return@launch
             }
 
-            val destination = provider.geocodeDestination(cleanQuery, focus = currentLocation).getOrNull()
+            val destination = provider.geocodeDestination(cleanQuery, focus = origin).getOrNull()
             if (destination == null) {
                 activateOfflineDemoFallback()
                 return@launch
             }
 
             val route = provider.fetchWalkingRoute(
-                start = currentLocation,
+                start = origin,
                 destination = destination,
                 destinationName = cleanQuery
             ).getOrNull()
@@ -305,6 +308,7 @@ class MainViewModel(
                 return@launch
             }
 
+            indoorDemoController.stopDemo()
             _uiState.update { it.copy(statusBanner = "Маршрут: ${route.destinationName}") }
             routeEngine.startRoute(route)
         }

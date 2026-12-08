@@ -37,20 +37,13 @@ class OpenRouteServiceClient(
 
         return withContext(ioDispatcher) {
             runCatching {
-                val encodedKey = URLEncoder.encode(cleanKey, StandardCharsets.UTF_8.name())
-                val encodedQuery = URLEncoder.encode(cleanQuery, StandardCharsets.UTF_8.name())
-                val urlString = "${baseUrl.trimEnd('/')}/geocode/search" +
-                    "?api_key=$encodedKey" +
-                    "&text=$encodedQuery" +
-                    "&focus.point.lat=${focus.latitude}" +
-                    "&focus.point.lon=${focus.longitude}" +
-                    "&boundary.country=KG" +
-                    "&size=1"
+                val urlString = buildGeocodeUrl(cleanQuery, focus)
 
                 val connection = (URL(urlString).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     connectTimeout = TIMEOUT_MS
                     readTimeout = TIMEOUT_MS
+                    setRequestProperty("Authorization", cleanKey)
                     setRequestProperty("Accept", "application/json")
                 }
 
@@ -81,7 +74,7 @@ class OpenRouteServiceClient(
 
         return withContext(ioDispatcher) {
             runCatching {
-                val url = URL("${baseUrl.trimEnd('/')}/v2/directions/foot-walking/geojson")
+                val url = URL(buildDirectionsUrl())
                 val payloadBytes = buildDirectionsRequestJson(start, destination)
                     .toByteArray(StandardCharsets.UTF_8)
 
@@ -112,6 +105,20 @@ class OpenRouteServiceClient(
                 }
             }
         }
+    }
+
+    internal fun buildGeocodeUrl(query: String, focus: GeoPoint): String {
+        val encodedQuery = URLEncoder.encode(query.trim(), StandardCharsets.UTF_8.name())
+        return "${baseUrl.trimEnd('/')}/pelias/v1/search" +
+            "?text=$encodedQuery" +
+            "&focus.point.lat=${focus.latitude}" +
+            "&focus.point.lon=${focus.longitude}" +
+            "&boundary.country=KG" +
+            "&size=1"
+    }
+
+    internal fun buildDirectionsUrl(): String {
+        return "${baseUrl.trimEnd('/')}/openrouteservice/v2/directions/foot-walking/geojson"
     }
 
     internal fun buildDirectionsRequestJson(start: GeoPoint, destination: GeoPoint): String {
@@ -223,7 +230,7 @@ class OpenRouteServiceClient(
     }
 
     companion object {
-        const val DEFAULT_BASE_URL = "https://api.openrouteservice.org"
+        const val DEFAULT_BASE_URL = "https://api.heigit.org"
         private const val TIMEOUT_MS = 10_000
     }
 }
