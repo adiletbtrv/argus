@@ -44,6 +44,7 @@ class MainActivity : ComponentActivity() {
                         onInitialCheck = viewModel::onInitialPermissionCheck,
                         onVoiceListeningChanged = viewModel::onVoiceListeningChanged,
                         onVoiceDestinationRecognized = viewModel::onVoiceDestinationRecognized,
+                        onLocationUpdated = viewModel::onLocationUpdated,
                         onStopRouteClicked = viewModel::onStopRouteClicked,
                         onDescribeAheadRequested = viewModel::onDescribeAheadRequested,
                         onOneShotFrameAnalyzed = viewModel::onOneShotFrameAnalyzed,

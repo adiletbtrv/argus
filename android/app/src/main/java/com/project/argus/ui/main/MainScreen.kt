@@ -24,7 +24,9 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.project.argus.domain.model.CaneDirection
 import com.project.argus.domain.model.VisionFrameResult
+import com.project.argus.domain.navigation.GeoPoint
 import com.project.argus.ui.eyesfree.EyesFreeScreen
+import com.project.argus.ui.eyesfree.LocationTracker
 import com.project.argus.ui.eyesfree.OnDemandVisionCapture
 import com.project.argus.ui.eyesfree.rememberVoiceRouteController
 
@@ -37,6 +39,7 @@ fun MainScreen(
     onInitialCheck: (Boolean) -> Unit,
     onVoiceListeningChanged: (Boolean) -> Unit = {},
     onVoiceDestinationRecognized: (String) -> Unit = {},
+    onLocationUpdated: (GeoPoint) -> Unit = {},
     onStopRouteClicked: () -> Unit = {},
     onDescribeAheadRequested: () -> Unit = {},
     onOneShotFrameAnalyzed: (VisionFrameResult) -> Unit = {},
@@ -55,6 +58,13 @@ fun MainScreen(
     fun isGranted(permission: String): Boolean {
         return ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
     }
+
+    fun hasAnyLocationPermission(): Boolean {
+        return isGranted(Manifest.permission.ACCESS_FINE_LOCATION) ||
+            isGranted(Manifest.permission.ACCESS_COARSE_LOCATION)
+    }
+
+    var hasLocationPermission by remember { mutableStateOf(hasAnyLocationPermission()) }
 
     fun hasBluetoothPermission(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -117,6 +127,9 @@ fun MainScreen(
         } else {
             true
         }
+        hasLocationPermission = (permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true) ||
+            (permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true) ||
+            hasAnyLocationPermission()
         if (Manifest.permission.CAMERA in permissions) cameraRequestCompleted = true
         onPermissionResult(cameraGranted)
         onBluetoothPermissionResult(bluetoothGranted)
@@ -125,6 +138,7 @@ fun MainScreen(
     LaunchedEffect(Unit) {
         val cameraGranted = isGranted(Manifest.permission.CAMERA)
         val bluetoothGranted = hasBluetoothPermission()
+        hasLocationPermission = hasAnyLocationPermission()
 
         onInitialCheck(cameraGranted)
         onBluetoothPermissionResult(bluetoothGranted)
@@ -180,6 +194,11 @@ fun MainScreen(
             enabled = uiState.hasCameraPermission && uiState.isVisionSnapshotPending,
             onOneShotFrameAnalyzed = onOneShotFrameAnalyzed,
             onCaptureError = onOneShotCaptureFailed
+        )
+
+        LocationTracker(
+            hasLocationPermission = hasLocationPermission,
+            onLocationUpdated = onLocationUpdated
         )
     }
 }

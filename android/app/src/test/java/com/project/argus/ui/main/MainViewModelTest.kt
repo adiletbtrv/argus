@@ -836,4 +836,57 @@ class MainViewModelTest {
         assertFalse(flowVm.uiState.value.isVisionSnapshotPending)
         assertEquals("Перед вами свободно", flowVm.uiState.value.lastSceneDescription)
     }
+
+    @Test
+    fun `onLocationUpdated uses live GPS origin for route building and disables active indoor demo`() = runTest {
+        var capturedFocus: GeoPoint? = null
+        var capturedStart: GeoPoint? = null
+        val livePoint = GeoPoint(latitude = 42.8812, longitude = 74.6123)
+        val destinationPoint = GeoPoint(latitude = 42.8762, longitude = 74.6146)
+
+        val capturingProvider = object : RouteProvider {
+            override suspend fun geocodeDestination(query: String, focus: GeoPoint): Result<GeoPoint> {
+                capturedFocus = focus
+                return Result.success(destinationPoint)
+            }
+
+            override suspend fun fetchWalkingRoute(
+                start: GeoPoint,
+                destination: GeoPoint,
+                destinationName: String
+            ): Result<NavigationRoute> {
+                capturedStart = start
+                return Result.success(
+                    NavigationRoute(
+                        destinationName = destinationName,
+                        steps = listOf(RouteStep("Идите прямо 180 метров до ЦУМа", 180.0, destination)),
+                        totalDistanceMeters = 180.0
+                    )
+                )
+            }
+        }
+
+        val gpsVm = MainViewModel(
+            evaluateHazardsUseCase = evaluateHazardsUseCase,
+            evaluateSensorFusionUseCase = evaluateSensorFusionUseCase,
+            bluetoothClient = fakeBluetoothClient,
+            speechOutput = fakeSpeechOutput,
+            hapticFeedbackService = fakeHapticFeedbackService,
+            routeProvider = capturingProvider,
+            defaultDispatcher = testDispatcher
+        )
+
+        gpsVm.onIndoorDemoButtonClicked()
+        assertTrue(gpsVm.uiState.value.isIndoorDemoActive)
+
+        gpsVm.onLocationUpdated(livePoint)
+        gpsVm.onVoiceDestinationRecognized("ЦУМ")
+        advanceUntilIdle()
+
+        assertEquals(livePoint, capturedFocus)
+        assertEquals(livePoint, capturedStart)
+        assertTrue(gpsVm.uiState.value.routeProgress.isActive)
+        assertEquals("ЦУМ", gpsVm.uiState.value.routeProgress.destinationName)
+        assertFalse("Active indoor demo must stop when live online route starts", gpsVm.uiState.value.isIndoorDemoActive)
+    }
 }
