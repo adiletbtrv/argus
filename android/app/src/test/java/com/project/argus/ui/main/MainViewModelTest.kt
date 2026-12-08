@@ -834,7 +834,7 @@ class MainViewModelTest {
         flowVm.onOneShotFrameAnalyzed(VisionFrameResult(frameWidth = 640, frameHeight = 480))
         advanceUntilIdle()
         assertFalse(flowVm.uiState.value.isVisionSnapshotPending)
-        assertEquals("Перед вами свободно", flowVm.uiState.value.lastSceneDescription)
+        assertEquals("Не удалось распознать объекты впереди", flowVm.uiState.value.lastSceneDescription)
     }
 
     @Test
