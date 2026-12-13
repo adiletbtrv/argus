@@ -7,23 +7,15 @@ import android.graphics.Matrix
 import android.os.SystemClock
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
-import com.google.mediapipe.framework.image.BitmapImageBuilder
-import com.google.mediapipe.framework.image.MPImage
-import com.google.mediapipe.tasks.core.BaseOptions
-import com.google.mediapipe.tasks.vision.core.RunningMode
-import com.google.mediapipe.tasks.vision.objectdetector.ObjectDetector
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.label.ImageLabeling
 import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
-import com.project.argus.domain.model.BoundingBox2D
 import com.project.argus.domain.model.VisionFrameResult
 import java.io.Closeable
-import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * CameraX ImageAnalysis analyzer utilizing MediaPipe Tasks Object Detection (EfficientDet-Lite0 COCO)
- * and Google ML Kit Image Labeling.
+ * CameraX analyzer with bundled LiteRT EfficientDet-Lite2 and ML Kit scene labels.
  * Delegates detection post-processing and spatial heuristics to [VisionProcessor].
  */
 class VisionAnalyzer(
@@ -33,20 +25,7 @@ class VisionAnalyzer(
     private val onResult: (VisionFrameResult) -> Unit
 ) : ImageAnalysis.Analyzer, Closeable {
 
-    // 1. Object Detector: identifies physical COCO obstacles with Bounding Boxes
-    private val objectDetector = ObjectDetector.createFromOptions(
-        context,
-        ObjectDetector.ObjectDetectorOptions.builder()
-            .setBaseOptions(
-                BaseOptions.builder()
-                    .setModelAssetPath("efficientdet_lite0.tflite")
-                    .build()
-            )
-            .setRunningMode(RunningMode.IMAGE)
-            .setScoreThreshold(0.45f)
-            .setMaxResults(7)
-            .build()
-    )
+    private val objectDetector = LiteRtSceneDetector(context)
 
     // 2. Image Labeler: detects environmental context (Stairs, Furniture, Wall, Door)
     private val imageLabeler = try {
@@ -101,11 +80,9 @@ class VisionAnalyzer(
         var proxyClosed = false
         var rawBitmap: Bitmap? = null
         var bitmap: Bitmap? = null
-        var snapshotImage: MPImage? = null
 
         fun releaseFrame() {
             try {
-                snapshotImage?.close()
                 bitmap?.takeUnless { it.isRecycled }?.recycle()
                 rawBitmap?.takeUnless { it.isRecycled }?.recycle()
                 if (!proxyClosed) imageProxy.close()
@@ -146,43 +123,18 @@ class VisionAnalyzer(
                 }
                 bitmap = preparedBitmap
 
-                if (isClosed.get() || nativeClosed.get()) {
-                    emptyList()
-                } else {
-                    val mpImage = BitmapImageBuilder(preparedBitmap).build()
-                    if (requireObjectDetection) snapshotImage = mpImage
-                    try {
-                        synchronized(detectorLock) {
-                            if (isClosed.get() || nativeClosed.get()) {
-                                emptyList()
-                            } else {
-                                objectDetector.detect(mpImage).detections().map { detection ->
-                                    val box = detection.boundingBox()
-                                    val domainBox = BoundingBox2D(
-                                        left = box.left,
-                                        top = box.top,
-                                        right = box.right,
-                                        bottom = box.bottom
-                                    )
-                                    val labels = detection.categories().map {
-                                        RawLabel(it.categoryName(), it.score())
-                                    }
-                                    val topName = labels.firstOrNull()?.text?.trim()?.lowercase(Locale.ROOT).orEmpty()
-                                    val appearanceStats = if (topName in APPEARANCE_STATS_CLASSES) {
-                                        BitmapAppearanceExtractor.extractFromBitmap(preparedBitmap, domainBox)
-                                    } else {
-                                        null
-                                    }
-                                    RawDetectedObject(
-                                        boundingBox = domainBox,
-                                        labels = labels,
-                                        appearanceStats = appearanceStats
-                                    )
-                                }
-                            }
+                synchronized(detectorLock) {
+                    if (isClosed.get()) return
+                    objectDetector.detect(preparedBitmap).map { detection ->
+                        if (detection.labels.single().text in APPEARANCE_STATS_CLASSES) {
+                            detection.copy(
+                                appearanceStats = BitmapAppearanceExtractor.extractFromBitmap(
+                                    preparedBitmap, detection.boundingBox
+                                )
+                            )
+                        } else {
+                            detection
                         }
-                    } finally {
-                        if (snapshotImage == null) mpImage.close()
                     }
                 }
             } catch (error: Exception) {
@@ -193,7 +145,7 @@ class VisionAnalyzer(
             if (isClosed.get()) return
 
             val inputImage = if (requireObjectDetection) {
-                // Keep snapshotImage alive until ML Kit finishes because closing it recycles the bitmap.
+                // ML Kit retains the bitmap until its asynchronous callback finishes.
                 val preparedBitmap = checkNotNull(bitmap)
                 imageProxy.close()
                 proxyClosed = true

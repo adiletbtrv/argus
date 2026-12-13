@@ -81,7 +81,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.bundles.camerax)
-    implementation(libs.mediapipe.tasks.vision)
+    implementation(libs.litert)
     implementation(libs.mlkit.image.labeling)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.guava)

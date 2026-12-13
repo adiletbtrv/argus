@@ -1,8 +1,10 @@
 package com.project.argus
 
+import android.graphics.Bitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.project.argus.data.tts.AndroidVoiceAlertService
+import com.project.argus.data.vision.LiteRtSceneDetector
 import com.project.argus.data.vision.RawDetectedObject
 import com.project.argus.data.vision.RawLabel
 import com.project.argus.data.vision.VisionAnalyzer
@@ -46,11 +48,24 @@ class VisionIntegrationTest {
     }
 
     @Test
+    fun bundledLiteRtModelRunsInferenceOnDevice() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val blank = Bitmap.createBitmap(128, 96, Bitmap.Config.ARGB_8888)
+        try {
+            LiteRtSceneDetector(context).use { detector ->
+                assertTrue(detector.detect(blank).isEmpty())
+            }
+        } finally {
+            blank.recycle()
+        }
+    }
+
+    @Test
     fun testEndToEndVisionAndHazardEvaluation() {
         val processor = VisionResultProcessor()
         val evaluateUseCase = EvaluateHazardsUseCase()
 
-        // 1. Simulate MediaPipe object detection of a medium chair in center and ML Kit Door label
+        // Simulate a medium center chair from LiteRT and a Door label from ML Kit.
         val detectedObject = RawDetectedObject(
             boundingBox = BoundingBox2D(left = 350f, top = 250f, right = 650f, bottom = 750f),
             labels = listOf(RawLabel("chair", 0.90f))
