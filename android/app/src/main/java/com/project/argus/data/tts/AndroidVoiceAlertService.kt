@@ -17,10 +17,13 @@ data class VoiceState(
     val checking: Boolean = true,
     val russianReady: Boolean = false,
     val kyrgyzReady: Boolean = false,
-    val kyrgyz: Boolean = false
+    val kyrgyz: Boolean = false,
+    val profile: String = "Nazgul",
+    val speed: Float = 1f,
+    val russianVoices: List<String> = emptyList(),
+    val russianVoice: String? = null
 )
 
-// Two clients let Argus use RHVoice without changing the system or TalkBack engine.
 class AndroidVoiceAlertService(
     context: Context,
     private val cooldownPolicy: SpeechCooldownPolicy = SpeechCooldownPolicy(clock = SystemClock::elapsedRealtime)
@@ -28,10 +31,14 @@ class AndroidVoiceAlertService(
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences("speech", Context.MODE_PRIVATE)
     private val main = Handler(Looper.getMainLooper())
-    private val current = MutableStateFlow(VoiceState())
+    private val current = MutableStateFlow(VoiceState(
+        kyrgyz = prefersKyrgyz(app),
+        profile = if (prefs.getString("profile", "") == "Azamat") "Azamat" else "Nazgul",
+        speed = prefs.getFloat("speed", 1f)
+    ))
     val state = current.asStateFlow()
     private var russian: TextToSpeech? = null
-    private var kyrgyz: TextToSpeech? = null
+    private val embedded = EmbeddedKyrgyzVoice(app)
     private var pending: TextToSpeech? = null
     private var closed = false
     private var sequence = 0L
@@ -47,79 +54,85 @@ class AndroidVoiceAlertService(
     }
 
     init {
-        connect(ky = false)
-    }
-
-    @Synchronized
-    private fun connect(ky: Boolean, engineName: String? = null) {
-        if (closed) return
-        lateinit var client: TextToSpeech
-        client = TextToSpeech(app, { status ->
-            main.post { initialized(client, status, ky, engineName) }
-        }, engineName)
-        pending = client
-    }
-
-    @Synchronized
-    private fun initialized(client: TextToSpeech, status: Int, ky: Boolean, engineName: String?) {
-        if (closed || pending !== client) return
-        pending = null
-        val ready = status == TextToSpeech.SUCCESS && runCatching {
-            configure(client, if (ky) "ky" else "ru")
-        }.getOrDefault(false)
-        if (ready) {
-            client.setOnUtteranceProgressListener(listener)
-            client.setSpeechRate(if (ky) 1.0f else 1.05f)
-            if (ky) kyrgyz = client else russian = client
-        } else {
-            client.shutdown()
-        }
-        if (!ky) {
-            current.value = VoiceState(russianReady = ready)
-            connect(ky = true)
-            return
-        }
-        if (!ready && engineName == null && russian?.defaultEngine != RHVOICE &&
-            app.packageManager.getLaunchIntentForPackage(RHVOICE) != null
-        ) {
-            connect(ky = true, engineName = RHVOICE)
-            return
-        }
-        current.value = VoiceState(
-            checking = false,
-            russianReady = russian != null,
-            kyrgyzReady = ready,
-            kyrgyz = ready && (russian == null || prefs.getBoolean("kyrgyz", false))
-        )
-    }
-
-    private fun configure(engine: TextToSpeech, language: String): Boolean {
-        val locale = Locale.forLanguageTag(if (language == "ky") "ky-KG" else "ru-RU")
-        val voices = engine.voices.orEmpty().filter {
-            (it.locale.language == language || (language == "ky" && it.locale.language == "kir")) &&
-                !it.isNetworkConnectionRequired &&
-                TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty()
-        }.sortedWith(compareByDescending<Voice> { it.quality }.thenBy { it.latency }.thenBy { it.name })
-        if (voices.any { engine.setVoice(it) == TextToSpeech.SUCCESS }) return true
-        if (engine.setLanguage(locale) < TextToSpeech.LANG_AVAILABLE) return false
-        val voice = engine.voice ?: return language == "ru"
-        return voice.locale.language == language && !voice.isNetworkConnectionRequired &&
-            TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in voice.features.orEmpty()
+        refresh()
     }
 
     @Synchronized
     fun refresh() {
         if (closed || pending != null) return
         current.value = current.value.copy(checking = true)
-        if (russian == null) connect(ky = false) else if (kyrgyz == null) connect(ky = true)
-        else current.value = current.value.copy(checking = false)
+        embedded.prepare { ready ->
+            synchronized(this) {
+                if (!closed) current.value = current.value.copy(checking = false, kyrgyzReady = ready)
+            }
+        }
+        if (russian != null) return
+        lateinit var client: TextToSpeech
+        client = TextToSpeech(app) { status ->
+            main.post { initialized(client, status) }
+        }
+        pending = client
+    }
+
+    @Synchronized
+    private fun initialized(client: TextToSpeech, status: Int) {
+        if (closed || pending !== client) return
+        pending = null
+        val preferred = prefs.getString("russianVoice", null)
+        val voices = runCatching {
+            client.voices.orEmpty().filter {
+                it.locale.language == "ru" && !it.isNetworkConnectionRequired &&
+                    TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty()
+            }.sortedWith(compareByDescending<Voice> { it.name == preferred }
+                .thenByDescending { it.quality }.thenBy { it.latency }.thenBy { it.name })
+        }.getOrDefault(emptyList())
+        val ready = status == TextToSpeech.SUCCESS && runCatching {
+            voices.any { client.setVoice(it) == TextToSpeech.SUCCESS } ||
+                (client.setLanguage(Locale.forLanguageTag("ru-RU")) >= TextToSpeech.LANG_AVAILABLE &&
+                    client.voice?.let { it.locale.language == "ru" && !it.isNetworkConnectionRequired &&
+                        TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty() } == true)
+        }.getOrDefault(false)
+        if (!ready) {
+            client.shutdown()
+            return
+        }
+        client.setOnUtteranceProgressListener(listener)
+        client.setSpeechRate(current.value.speed)
+        russian = client
+        current.value = current.value.copy(russianReady = true,
+            russianVoices = voices.map { it.name }, russianVoice = client.voice?.name)
     }
 
     @Synchronized
     fun select(ky: Boolean) {
-        if (closed || (if (ky) kyrgyz else russian) == null) return
+        if (closed || current.value.kyrgyz == ky) return
+        if (speaking.isEmpty()) cooldownPolicy.reset()
         prefs.edit().putBoolean("kyrgyz", ky).apply()
         current.value = current.value.copy(kyrgyz = ky)
+    }
+
+    @Synchronized
+    fun setSpeed(speed: Float) {
+        if (speed !in 0.7f..1.5f) return
+        prefs.edit().putFloat("speed", speed).apply()
+        russian?.setSpeechRate(speed)
+        current.value = current.value.copy(speed = speed)
+    }
+
+    @Synchronized
+    fun setVoice(name: String) {
+        if (current.value.kyrgyz) {
+            if (name !in listOf("Nazgul", "Azamat")) return
+            prefs.edit().putString("profile", name).apply()
+            current.value = current.value.copy(profile = name)
+        } else {
+            val client = russian ?: return
+            if (name !in current.value.russianVoices) return
+            val voice = client.voices.firstOrNull { it.name == name } ?: return
+            if (client.setVoice(voice) != TextToSpeech.SUCCESS) return
+            prefs.edit().putString("russianVoice", name).apply()
+            current.value = current.value.copy(russianVoice = name)
+        }
     }
 
     @Synchronized
@@ -131,19 +144,39 @@ class AndroidVoiceAlertService(
     override fun speak(text: String, urgent: Boolean) {
         val trimmed = text.trim()
         val ky = current.value.kyrgyz
-        val engine = (if (ky) kyrgyz else russian) ?: return
+        if (closed) return
+        val useEmbedded = ky && (current.value.kyrgyzReady || current.value.checking)
+        if (!useEmbedded && russian == null) return
         if (trimmed.isEmpty() || !cooldownPolicy.shouldSpeak(
                 (if (ky) "ky:" else "ru:") + trimmed, urgent, speaking.isNotEmpty()
             )
         ) return
         if (urgent) {
-            (if (ky) russian else kyrgyz)?.stop()
+            russian?.stop()
+            embedded.stop()
             speaking.clear()
         }
         val id = "argus-${++sequence}"
-        val speech = if (ky) KyrgyzSpeechText.render(trimmed) else RussianSpeechText.normalize(trimmed)
+        if (useEmbedded) {
+            speaking.add(id)
+            embedded.speak(KyrgyzSpeechText.render(trimmed), current.value.profile, current.value.speed) { ok ->
+                synchronized(this) {
+                    if (speaking.remove(id) && !ok && !closed) {
+                        current.value = current.value.copy(kyrgyzReady = false)
+                        if (urgent) speakRussian(trimmed, true, id)
+                    }
+                }
+            }
+        } else {
+            speakRussian(trimmed, urgent, id)
+        }
+    }
+
+    private fun speakRussian(text: String, urgent: Boolean, id: String) {
         val mode = if (urgent) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-        if (engine.speak(speech, mode, null, id) == TextToSpeech.SUCCESS) speaking.add(id)
+        if (russian?.speak(RussianSpeechText.normalize(text), mode, null, id) == TextToSpeech.SUCCESS) {
+            speaking.add(id)
+        }
     }
 
     @Synchronized
@@ -152,7 +185,7 @@ class AndroidVoiceAlertService(
     @Synchronized
     override fun stop() {
         russian?.stop()
-        kyrgyz?.stop()
+        embedded.stop()
         speaking.clear()
         cooldownPolicy.reset()
     }
@@ -161,13 +194,15 @@ class AndroidVoiceAlertService(
     override fun shutdown() {
         closed = true
         stop()
-        listOfNotNull(russian, kyrgyz, pending).forEach { it.shutdown() }
+        listOfNotNull(russian, pending).forEach { it.shutdown() }
         russian = null
-        kyrgyz = null
+        embedded.shutdown()
         pending = null
     }
 
     companion object {
-        const val RHVOICE = "com.github.olga_yakovleva.rhvoice.android"
+        fun prefersKyrgyz(context: Context): Boolean =
+            context.getSharedPreferences("speech", Context.MODE_PRIVATE)
+                .getBoolean("kyrgyz", context.resources.configuration.locales[0].language == "ky")
     }
 }

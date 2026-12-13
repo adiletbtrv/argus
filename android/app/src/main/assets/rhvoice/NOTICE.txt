@@ -1,0 +1,18 @@
+Argus offline Kyrgyz speech - internal evaluation build
+RHVoice 1.18.5, Olga Yakovleva and contributors
+https://github.com/RHVoice/RHVoice/tree/1.18.5
+Java JNI bindings from RHVoice-core (LGPL 2.1 or later). Whitespace normalized.
+ARM libraries extracted unchanged from the F-Droid build:
+https://f-droid.org/repo/com.github.olga_yakovleva.rhvoice.android_118050.apk
+SHA-256 1525dec5a14e3bb229b2eafdc0afff6963da9240905ea4c09cd6602c44e5cf39
+Upstream licensing notes: https://github.com/RHVoice/RHVoice/blob/1.18.5/doc/en/License.md
+F-Droid build recipe: https://gitlab.com/fdroid/fdroiddata/-/blob/master/metadata/com.github.olga_yakovleva.rhvoice.android.yml
+
+Kyrgyz language 1.19, Nazgul and Azamat 4.0 by the RHVoice project and contributors
+https://rhvoice.org/ky-voices/
+Original unmodified packages from the RHVoice 1.18.5 Android catalog, SHA-256:
+bd4ff7b0a22d86a404d8c5231e27653e1f8a847be5a2fdb7dc959f78a5b66a33 https://rhvoice.org/download/RHVoice-language-Kyrgyz-v1.19.zip
+5e0a6968c736bb6eb3281678fbc9ec017f2d82a707512a082b89e0179aa4f07a https://rhvoice.org/download/RHVoice-voice-Kyrgyz-Azamat-v4.0.zip
+ac3763d85aaceb0acf4aa54160c6c2ec78c0d9c2bdb591b29815ace2e28c4427 https://rhvoice.org/download/RHVoice-voice-Kyrgyz-Nazgul-v4.0.zip
+Third-party components are excluded from the Argus MIT license. Verify voice and language
+redistribution permissions and provide corresponding native source and notices before distribution.
