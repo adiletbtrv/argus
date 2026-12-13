@@ -45,8 +45,8 @@ export function AccessibleExplorer({
         <h2 id="argus-nodes" tabIndex={-1} className="mb-3 text-2xl font-bold">Узлы трости</h2>
         <p className="mb-4 text-slate-800">
           В рукояти находятся питание, зарядка и вибромотор. Коробка на трубе содержит контроллер,
-          датчик крена, Bluetooth и поворотники. Ближе к наконечнику расположен сонар,
-          телефон закреплен выше него на клипсе.
+          датчик крена, Bluetooth и поворотники. Сонар находится на угловом кронштейне около наконечника.
+          Телефон с Eyes-Free используют отдельно от трости.
         </p>
         <div className="divide-y divide-slate-300 border-y border-slate-300">
           {CANE_COMPONENTS.map((component) => (

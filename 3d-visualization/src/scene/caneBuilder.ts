@@ -139,7 +139,7 @@ export function buildArgusCane(textures: ProceduralTextureSet): CaneRig {
   // Shared PBR materials
   const shaftMaterial = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0xe8edf3,
+      color: 0xf9fafb,
       roughness: 0.34,
       metalness: 0.24,
       transparent: true,
@@ -181,7 +181,7 @@ export function buildArgusCane(textures: ProceduralTextureSet): CaneRig {
 
   const handleMaterial = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x22262e,
+      color: 0x181a1e,
       roughness: 0.82,
       metalness: 0.08,
       bumpMap: textures.gripBumpMap,
@@ -203,7 +203,7 @@ export function buildArgusCane(textures: ProceduralTextureSet): CaneRig {
 
   const enclosureMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0xd5dee9,
+      color: 0xece8ed,
       roughness: 0.54,
       metalness: 0.12,
       bumpMap: textures.printLayerBumpMap,
@@ -227,7 +227,7 @@ export function buildArgusCane(textures: ProceduralTextureSet): CaneRig {
 
   const sonarShellMaterial = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x2b313c,
+      color: 0xece8ed,
       roughness: 0.65,
       metalness: 0.12,
       bumpMap: textures.printLayerBumpMap,
@@ -242,19 +242,6 @@ export function buildArgusCane(textures: ProceduralTextureSet): CaneRig {
       color: 0x1f242c,
       roughness: 0.88,
       metalness: 0.05,
-    }),
-  );
-
-  const redBandMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      map: textures.redReflectiveMap,
-      bumpMap: textures.redReflectiveBump,
-      bumpScale: 0.001,
-      roughness: 0.34,
-      metalness: 0.18,
-      transparent: true,
-      opacity: 1,
     }),
   );
 
@@ -322,7 +309,6 @@ export function buildArgusCane(textures: ProceduralTextureSet): CaneRig {
     sleeve(shaftGroup, rubberTipMat, 3.2, 4.2, 2, [0, feed, -9]).rotation.x = Math.PI / 2;
   }
   tube(tubeFrom, 1043);
-  sleeve(shaftGroup, redBandMat, 9, 9.3, 155, [0, 205, 0]).renderOrder = 3;
 
   const tipGroup = new THREE.Group();
   tiltPivot.add(tipGroup);
@@ -357,10 +343,10 @@ export function buildArgusCane(textures: ProceduralTextureSet): CaneRig {
   grip.add(cap);
   const guide = [[5.2, 173], [17, 173], [17, 180], [8, 180], [5.2, 173]]
     .map(([r, y]) => new THREE.Vector2(mm(r), mm(y)));
-  cap.add(new THREE.Mesh(trackGeo(new THREE.LatheGeometry(guide, 32)), anodizedAluminumMat));
+  cap.add(new THREE.Mesh(trackGeo(new THREE.LatheGeometry(guide, 32)), handleMaterial));
   block(cap, matteDarkClipMat, [3.6, 1, 2.2], [0, 180.5, -11.5]);
   registerExplode(cap, [0, 0.036, 0]);
-  sleeve(shaftGroup, anodizedAluminumMat, 9, 11, 50, [0, 1018, 0]);
+  sleeve(shaftGroup, handleMaterial, 9, 11, 50, [0, 1018, 0]);
   registerExplode(grip, [0, 0.072, 0]);
 
   // Two turn LEDs with provisional colors. The 470 Ω resistors mount on the power board.
@@ -532,8 +518,13 @@ export function buildArgusCane(textures: ProceduralTextureSet): CaneRig {
     if (side === 1) holes.push([3, 947 - boxY, 9, 14]);
     panel(boxMainGroup, enclosureMat, 27, 165, 2.5, [side === 1 ? 31 : -28.5, 0, -16],
       holes).rotation.y = -Math.PI / 2;
-    clamp(shaftGroup, boxY + side * 72, 14, -1);
     block(boxMainGroup, enclosureMat, [57, 2.5, 27], [0, side * 81.25, -16]);
+  }
+
+  // Internal reinforcement sits on the tube side of the case.
+  block(boxMainGroup, anodizedAluminumMat, [13, 79, 2.5], [0, 0, -5.3]);
+  for (const y of [-27, 27]) {
+    sleeve(boxMainGroup, chromeMat, 1.1, 3.1, 2.2, [0, y, -7.6]).rotation.x = Math.PI / 2;
   }
 
   const boxCoverGroup = new THREE.Group();
@@ -783,35 +774,14 @@ export function buildArgusCane(textures: ProceduralTextureSet): CaneRig {
   tagClickable(hc05Group, 'hc05-bt', interactables);
 
   // =========================================================================
-  // 5. NODE #8: 3D SMARTPHONE CLIP + SMARTPHONE (EYES-FREE UI) + WIRELESS EARBUDS
+  // Eyes-Free phone preview, separate from the cane.
   // =========================================================================
   const phoneAssemblyGroup = new THREE.Group();
-  phoneAssemblyGroup.position.set(0, 0.770, 0.086);
-  const phonePitch = -THREE.MathUtils.degToRad(55);
-  tiltPivot.add(phoneAssemblyGroup);
+  phoneAssemblyGroup.position.set(0.18, 0.770, 0.086);
+  const phonePitch = -THREE.MathUtils.degToRad(20);
+  root.add(phoneAssemblyGroup);
   componentGroups['phone-clip'] = phoneAssemblyGroup;
 
-  // 3D-printed shaft clamp & angled bracket
-  clamp(shaftGroup, 770, 50, 1);
-  sleeve(phoneAssemblyGroup, anodizedAluminumMat, 1.6, 7, 17, [0, 0, -61]).rotation.z = Math.PI / 2;
-  block(phoneAssemblyGroup, chromeMat, [20, 3, 3], [0, 0, -61]);
-  block(phoneAssemblyGroup, matteDarkClipMat, [16, 12, 55], [0, 0, -33]);
-
-  const cradleBackGeo = trackGeo(new THREE.BoxGeometry(0.084, 0.036, 0.007));
-  const cradleBack = new THREE.Mesh(cradleBackGeo, matteDarkClipMat);
-  cradleBack.position.set(0, -0.004, -0.006);
-  cradleBack.rotation.x = phonePitch;
-  phoneAssemblyGroup.add(cradleBack);
-
-  const jawGeo = trackGeo(new THREE.BoxGeometry(0.006, 0.036, 0.018));
-  [-0.041, 0.041].forEach((jx) => {
-    const jaw = new THREE.Mesh(jawGeo, matteDarkClipMat);
-    jaw.position.set(jx, -0.004, 0.001);
-    jaw.rotation.x = phonePitch;
-    phoneAssemblyGroup.add(jaw);
-  });
-
-  // The rear camera points slightly down when the cane is pitched forward in use.
   const phoneTiltGroup = new THREE.Group();
   phoneTiltGroup.rotation.x = phonePitch;
   phoneTiltGroup.position.set(0, 0.010, 0.004);
@@ -927,7 +897,6 @@ export function buildArgusCane(textures: ProceduralTextureSet): CaneRig {
   phoneAssemblyGroup.add(linkLine);
 
   tagClickable(phoneAssemblyGroup, 'phone-clip', interactables);
-  registerExplode(phoneAssemblyGroup, [0, 0.02, 0.095]);
 
   // =========================================================================
   // 6. NODE #7: LOWER CLIP-ON SONAR MODULE (HC-SR04 / RCWL-9610A) + WAVES
@@ -1165,7 +1134,7 @@ export function buildArgusCane(textures: ProceduralTextureSet): CaneRig {
       ...grip.children.filter((child) => child instanceof THREE.Mesh),
       ...batteryLid.children,
     ])],
-    shellMaterials: [enclosureMat, redBandMat],
+    shellMaterials: [enclosureMat],
     coverMaterial,
     shaftMaterial,
     handleMaterial,
