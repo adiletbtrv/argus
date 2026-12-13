@@ -1,0 +1,14 @@
+<resources>
+    <string name="voice_route_review_title">Даректи текшериңиз</string>
+    <string name="voice_route_review_type_title">Даректи жазыңыз</string>
+    <string name="voice_route_review_hint">Маршрутту издөөдөн мурун сунушталган даректи тандаңыз же аны оңдоңуз.</string>
+    <string name="voice_route_review_candidate">Тандоо: %1$s</string>
+    <string name="voice_route_review_address">Дарек же жердин аталышы</string>
+    <string name="voice_route_review_submit">Маршрутту табуу</string>
+    <string name="voice_route_review_cancel">Жокко чыгаруу</string>
+    <string name="voice_route_error_no_match">Айтканыңыз таанылган жок. Даректи кол менен жазыңыз.</string>
+    <string name="voice_route_error_language">Тандалган тилде үн менен киргизүү бул түзмөктө жеткиликсиз. Даректи кол менен жазыңыз.</string>
+    <string name="voice_route_error_permission">Микрофонго уруксат берилген жок. Даректи кол менен жазыңыз.</string>
+    <string name="voice_route_error_network">Тармакта ката кетти. Даректи кол менен жазыңыз.</string>
+    <string name="voice_route_error_service">Үн менен киргизүү азыр жеткиликсиз. Даректи кол менен жазыңыз.</string>
+</resources>

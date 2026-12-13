@@ -50,6 +50,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -64,6 +65,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.project.argus.R
+import com.project.argus.data.tts.KyrgyzSpeechText
 import com.project.argus.domain.bluetooth.BluetoothConnectionStatus
 import com.project.argus.domain.navigation.PreviewWalkingRoute
 import com.project.argus.domain.model.CaneDirection
@@ -105,27 +107,34 @@ fun EyesFreeScreen(
         RoutePreviewDialog(previewRoute, onReadPreview, !progress.isActive) { showPreview = false }
     }
 
-    val indoorDemoAction = if (uiState.isIndoorDemoActive) "Следующий шаг демо" else "Демо-маршрут"
+    val indoorDemoAction = stringResource(
+        if (uiState.isIndoorDemoActive) R.string.ef_demo_next else R.string.ef_demo_route
+    )
 
+    val kyrgyz = isKyrgyzUi()
+    val instruction = if (kyrgyz) {
+        progress.kyrgyzInstruction ?: KyrgyzSpeechText.render(progress.currentInstruction)
+    } else {
+        progress.currentInstruction
+    }
     val routeDetail = when {
-        listening -> "Слушаю. Назовите адрес в Бишкеке."
-        progress.isActive -> progress.currentInstruction
-        progress.hasArrived -> progress.currentInstruction
-        uiState.statusBanner.isNotBlank() -> uiState.statusBanner
-        else -> "Назовите адрес в Бишкеке"
+        listening -> stringResource(R.string.ef_voice_listening)
+        progress.isActive || progress.hasArrived -> instruction
+        uiState.statusBanner.isNotBlank() -> localizedEyesFreeMessage(uiState.statusBanner)
+        else -> stringResource(R.string.ef_voice_prompt)
     }
     val routeStatus = if (progress.isActive && !listening) {
-        val source = if (uiState.isIndoorDemoActive) "Демо" else "Маршрут"
-        "$source · шаг ${progress.currentStepIndex + 1} из ${progress.totalSteps}"
+        val source = stringResource(if (uiState.isIndoorDemoActive) R.string.ef_demo else R.string.ef_route)
+        stringResource(R.string.ef_route_progress, source, progress.currentStepIndex + 1, progress.totalSteps)
     } else {
         null
     }
     val visionDetail = when {
-        !uiState.hasCameraPermission && cameraNeedsSettings -> "Откройте настройки и разрешите доступ к камере"
-        !uiState.hasCameraPermission -> "Нажмите, чтобы разрешить доступ к камере"
-        uiState.isVisionSnapshotPending -> "Анализирую кадр..."
-        uiState.lastSceneDescription.isNotBlank() -> uiState.lastSceneDescription
-        else -> "Описание объектов с камеры"
+        !uiState.hasCameraPermission && cameraNeedsSettings -> stringResource(R.string.ef_camera_settings)
+        !uiState.hasCameraPermission -> stringResource(R.string.ef_camera_permission)
+        uiState.isVisionSnapshotPending -> stringResource(R.string.ef_camera_pending)
+        uiState.lastSceneDescription.isNotBlank() -> localizedEyesFreeMessage(uiState.lastSceneDescription)
+        else -> stringResource(R.string.ef_camera_intro)
     }
 
     BoxWithConstraints(
@@ -147,7 +156,7 @@ fun EyesFreeScreen(
         @Composable
         fun VoiceRouteAction(actionModifier: Modifier = Modifier) {
             EyesFreeAction(
-                title = "Маршрут голосом",
+                title = stringResource(R.string.ef_voice_route),
                 detail = routeDetail,
                 status = routeStatus,
                 icon = R.drawable.ic_eyes_free_mic,
@@ -157,7 +166,7 @@ fun EyesFreeScreen(
                 iconTint = if (listening) colors.onTertiaryContainer else Color.White,
                 outline = if (listening) colors.tertiary else RouteActionContainer,
                 enabled = !listening,
-                busyDescription = if (listening) "Слушаю адрес" else null,
+                busyDescription = if (listening) stringResource(R.string.ef_voice_busy) else null,
                 announceChanges = listening,
                 onClick = onVoiceRouteClick,
                 modifier = actionModifier
@@ -167,7 +176,7 @@ fun EyesFreeScreen(
         @Composable
         fun DescribeSceneAction(actionModifier: Modifier = Modifier) {
             EyesFreeAction(
-                title = "Что передо мной?",
+                title = stringResource(R.string.ef_describe_scene),
                 detail = visionDetail,
                 icon = R.drawable.ic_eyes_free_camera,
                 minHeight = actionHeight,
@@ -176,7 +185,7 @@ fun EyesFreeScreen(
                 iconTint = colors.secondary,
                 outline = colors.outline,
                 enabled = !uiState.isVisionSnapshotPending,
-                busyDescription = if (uiState.isVisionSnapshotPending) "Анализ кадра" else null,
+                busyDescription = if (uiState.isVisionSnapshotPending) stringResource(R.string.ef_camera_busy) else null,
                 onClick = onDescribeAheadClick,
                 modifier = actionModifier
             )
@@ -374,7 +383,7 @@ private fun RouteControls(
                 modifier = first,
                 shape = MaterialTheme.shapes.small
             ) {
-                Text("Повторить шаг")
+                Text(stringResource(R.string.ef_repeat_step))
             }
             Button(
                 onClick = onStop,
@@ -385,14 +394,14 @@ private fun RouteControls(
                     contentColor = colors.onErrorContainer
                 )
             ) {
-                Text("Остановить маршрут")
+                Text(stringResource(R.string.ef_stop_route))
             }
         } else {
             OutlinedButton(onClick = onTypeAddress, modifier = first, shape = MaterialTheme.shapes.small) {
-                Text("Ввести адрес")
+                Text(stringResource(R.string.ef_manual_address))
             }
             OutlinedButton(onClick = onShowPreview, modifier = second, shape = MaterialTheme.shapes.small) {
-                Text("Обзор маршрута")
+                Text(stringResource(R.string.ef_preview_route))
             }
         }
     }
@@ -423,10 +432,11 @@ private fun SecondaryControls(
     onIndoorDemoClick: () -> Unit,
     onOpenMockSheet: () -> Unit
 ) {
+    val mockState = stringResource(if (isMockCaneActive) R.string.ef_enabled else R.string.ef_disabled)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Text(
-            "Демо и симуляция",
+            stringResource(R.string.ef_demo_and_sim),
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(top = 4.dp).semantics { heading() }
         )
@@ -442,12 +452,12 @@ private fun SecondaryControls(
             TextButton(
                 onClick = onOpenMockSheet,
                 modifier = second.semantics {
-                    stateDescription = if (isMockCaneActive) "Включена" else "Выключена"
+                    stateDescription = mockState
                 },
                 shape = MaterialTheme.shapes.small,
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
             ) {
-                Text("Виртуальная трость")
+                Text(stringResource(R.string.ef_virtual_cane))
             }
         }
     }
@@ -462,30 +472,31 @@ private fun CaneTelemetryPanel(
     val type = MaterialTheme.typography
     val sonar = uiState.sonarDisplay()
     val critical = sonar.state == SonarState.CRITICAL
-    val (sonarLabel, reading) = when (sonar.state) {
-        SonarState.NO_DATA -> "Сонар" to "Нет данных"
-        SonarState.NO_ECHO -> "Сонар" to "Нет эха"
-        SonarState.CRITICAL -> "Стоп, препятствие" to "${sonar.distanceCm} см"
-        SonarState.MEASURED -> "Сонар" to "${sonar.distanceCm} см"
+    val sonarLabel = stringResource(if (critical) R.string.ef_obstacle else R.string.ef_sonar)
+    val reading = when (sonar.state) {
+        SonarState.NO_DATA -> stringResource(R.string.ef_no_data)
+        SonarState.NO_ECHO -> stringResource(R.string.ef_no_echo)
+        SonarState.CRITICAL, SonarState.MEASURED ->
+            stringResource(R.string.ef_centimeters, requireNotNull(sonar.distanceCm))
     }
-    val spokenReading = sonar.distanceCm?.let { "$it сантиметров" } ?: reading
+    val spokenReading = sonar.distanceCm?.let { stringResource(R.string.ef_centimeters_spoken, it) } ?: reading
     val connection = when {
-        uiState.isMockCaneActive -> "Виртуальная трость"
+        uiState.isMockCaneActive -> stringResource(R.string.ef_virtual_cane)
         else -> when (uiState.bluetoothStatus) {
-            BluetoothConnectionStatus.DISCONNECTED -> "Bluetooth отключен"
-            BluetoothConnectionStatus.CONNECTING -> "Подключение Bluetooth..."
-            BluetoothConnectionStatus.CONNECTED -> "Bluetooth подключен"
-            BluetoothConnectionStatus.DEMO_MODE -> "Демо-режим Bluetooth"
-            BluetoothConnectionStatus.PERMISSION_REQUIRED -> "Нужен доступ к Bluetooth"
-            BluetoothConnectionStatus.ERROR -> "Ошибка связи Bluetooth"
+            BluetoothConnectionStatus.DISCONNECTED -> stringResource(R.string.ef_bluetooth_disconnected)
+            BluetoothConnectionStatus.CONNECTING -> stringResource(R.string.ef_bluetooth_connecting)
+            BluetoothConnectionStatus.CONNECTED -> stringResource(R.string.ef_bluetooth_connected)
+            BluetoothConnectionStatus.DEMO_MODE -> stringResource(R.string.ef_bluetooth_demo)
+            BluetoothConnectionStatus.PERMISSION_REQUIRED -> stringResource(R.string.ef_bluetooth_permission)
+            BluetoothConnectionStatus.ERROR -> stringResource(R.string.ef_bluetooth_error)
         }
     }
     val direction = when (uiState.caneDirection) {
-        CaneDirection.LEFT -> "Влево"
-        CaneDirection.CENTER -> "Прямо"
-        CaneDirection.RIGHT -> "Вправо"
+        CaneDirection.LEFT -> stringResource(R.string.ef_left)
+        CaneDirection.CENTER -> stringResource(R.string.ef_straight)
+        CaneDirection.RIGHT -> stringResource(R.string.ef_right)
     }
-    val tilt = if (sonar.state == SonarState.NO_DATA) "Нет данных" else direction
+    val tilt = if (sonar.state == SonarState.NO_DATA) stringResource(R.string.ef_no_data) else direction
     val readingColor = if (critical) colors.onErrorContainer else colors.onSurface
     val contextColor = if (critical) colors.onErrorContainer else colors.onSurfaceVariant
     val iconColor = if (critical) colors.onErrorContainer else colors.secondary
@@ -537,7 +548,7 @@ private fun CaneTelemetryPanel(
             if (stackMeta) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     CaneConnection(connection, contextColor, connectionColor)
-                    Text("Наклон: $tilt", style = type.bodyMedium, color = contextColor)
+                    Text(stringResource(R.string.ef_tilt_value, tilt), style = type.bodyMedium, color = contextColor)
                 }
             } else {
                 Row(
@@ -546,7 +557,7 @@ private fun CaneTelemetryPanel(
                 ) {
                     CaneConnection(connection, contextColor, connectionColor, Modifier.weight(1f))
                     Text(
-                        "Наклон: $tilt",
+                        stringResource(R.string.ef_tilt_value, tilt),
                         style = type.bodyMedium,
                         color = contextColor,
                         modifier = Modifier.weight(1f)
@@ -643,21 +654,21 @@ private fun ManualDestinationDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Пункт назначения") },
+        title = { Text(stringResource(R.string.ef_destination)) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    if (voiceUnavailable) "Голосовой ввод недоступен. Введите адрес в Бишкеке."
-                    else "Введите адрес в Бишкеке, чтобы начать ведение."
+                    if (voiceUnavailable) stringResource(R.string.ef_voice_unavailable)
+                    else stringResource(R.string.ef_manual_address_help)
                 )
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
                     singleLine = true,
-                    label = { Text("Адрес") },
+                    label = { Text(stringResource(R.string.ef_address)) },
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedButton(
@@ -674,12 +685,12 @@ private fun ManualDestinationDialog(
                 enabled = query.isNotBlank(),
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Text("Построить маршрут")
+                Text(stringResource(R.string.ef_build_route))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("Отмена")
+                Text(stringResource(R.string.ef_cancel))
             }
         }
     )

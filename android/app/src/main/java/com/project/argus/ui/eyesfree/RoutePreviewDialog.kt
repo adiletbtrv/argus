@@ -7,11 +7,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.project.argus.R
+import com.project.argus.data.tts.KyrgyzSpeechText
 import com.project.argus.domain.navigation.PreviewWalkingRoute
 import com.project.argus.domain.navigation.RoutePreview
 import kotlinx.coroutines.launch
@@ -31,47 +34,53 @@ internal fun RoutePreviewDialog(
     var index by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
+    val kyrgyz = isKyrgyzUi()
     val route = (result as? RoutePreview.Ready)?.route
     val announcement = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
 
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("Обзор маршрута") },
+        title = { Text(stringResource(R.string.ef_preview_route)) },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (route == null) {
-                    Text("Пеший маршрут без GPS. Адреса отправятся в OpenRouteService. Ведение не запустится.")
+                    Text(stringResource(R.string.ef_preview_info))
                     OutlinedTextField(
                         value = from, onValueChange = { from = it; result = null },
-                        label = { Text("Откуда") }, singleLine = true, enabled = !loading
+                        label = { Text(stringResource(R.string.ef_preview_from)) }, singleLine = true, enabled = !loading
                     )
                     OutlinedTextField(
                         value = to, onValueChange = { to = it; result = null },
-                        label = { Text("Куда") }, singleLine = true, enabled = !loading
+                        label = { Text(stringResource(R.string.ef_preview_to)) }, singleLine = true, enabled = !loading
                     )
                     (result as? RoutePreview.Error)?.let {
-                        Text(it.message, announcement, color = MaterialTheme.colorScheme.error)
+                        Text(localizedEyesFreeMessage(it.message), announcement, color = MaterialTheme.colorScheme.error)
                     }
-                    if (loading) Text("Ищу пеший маршрут...", announcement)
+                    if (loading) Text(stringResource(R.string.ef_preview_loading), announcement)
                 } else {
                     Text("${from.trim()} → ${route.destinationName}", style = MaterialTheme.typography.titleMedium)
-                    Text("${route.totalDistanceMeters.roundToInt()} м пешком. Ведение выключено.")
+                    Text(stringResource(R.string.ef_preview_summary, route.totalDistanceMeters.roundToInt()))
                     val step = route.steps[index]
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Шаг ${index + 1} из ${route.steps.size}", color = MaterialTheme.colorScheme.primary)
-                            Text(step.instruction, announcement, style = MaterialTheme.typography.titleLarge)
+                            Text(stringResource(R.string.ef_preview_step, index + 1, route.steps.size), color = MaterialTheme.colorScheme.primary)
+                            Text(
+                                if (kyrgyz) step.kyrgyzInstruction ?: KyrgyzSpeechText.render(step.instruction)
+                                else step.instruction,
+                                announcement,
+                                style = MaterialTheme.typography.titleLarge
+                            )
                             OutlinedButton(onClick = { onRead(step) }, enabled = allowSpeech) {
-                                Text("Прослушать шаг")
+                                Text(stringResource(R.string.ef_preview_listen))
                             }
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton(onClick = { index-- }, enabled = index > 0) { Text("Назад") }
-                        Button(onClick = { index++ }, enabled = index < route.steps.lastIndex) { Text("Далее") }
+                        TextButton(onClick = { index-- }, enabled = index > 0) { Text(stringResource(R.string.ef_back)) }
+                        Button(onClick = { index++ }, enabled = index < route.steps.lastIndex) { Text(stringResource(R.string.ef_next)) }
                     }
                 }
             }
@@ -92,11 +101,11 @@ internal fun RoutePreviewDialog(
                             }
                         }
                     }
-                ) { Text("Построить") }
+                ) { Text(stringResource(R.string.ef_preview_build)) }
             } else {
-                TextButton(onClick = { index = 0; result = null }) { Text("Изменить адреса") }
+                TextButton(onClick = { index = 0; result = null }) { Text(stringResource(R.string.ef_preview_edit)) }
             }
         },
-        dismissButton = { TextButton(onClick = onClose) { Text("Закрыть") } }
+        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.ef_close)) } }
     )
 }

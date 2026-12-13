@@ -22,12 +22,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.project.argus.R
 import com.project.argus.domain.audio.AudioPriorityRouter
 import com.project.argus.domain.model.CaneDirection
 import com.project.argus.ui.theme.TelemetryReading
@@ -56,7 +58,7 @@ fun MockCaneDebugPanel(
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Виртуальная трость", style = type.titleLarge, modifier = Modifier.semantics { heading() })
+        Text(stringResource(R.string.ef_virtual_cane), style = type.titleLarge, modifier = Modifier.semantics { heading() })
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -65,25 +67,26 @@ fun MockCaneDebugPanel(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Использовать Mock", modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.ef_use_virtual_cane), modifier = Modifier.weight(1f))
             Switch(checked = isMockCaneActive, onCheckedChange = null)
         }
 
         val critical = mockDistanceCm in 1 until AudioPriorityRouter.CRITICAL_SONAR_THRESHOLD_CM
         Column {
-            Text(if (critical) "Стоп, препятствие" else "Дистанция сонара", style = type.titleMedium)
+            Text(if (critical) stringResource(R.string.ef_obstacle) else stringResource(R.string.ef_sonar_distance), style = type.titleMedium)
             Text(
-                if (mockDistanceCm > 0) "$mockDistanceCm см" else "Нет эха",
+                if (mockDistanceCm > 0) stringResource(R.string.ef_centimeters, mockDistanceCm) else stringResource(R.string.ef_no_echo),
                 color = if (critical) colors.error else colors.onSurface,
                 style = TelemetryReading
             )
         }
+        val sliderDescription = stringResource(R.string.ef_virtual_cane_distance_desc)
         Slider(
             value = mockDistanceCm.coerceIn(5, 200).toFloat(),
             onValueChange = { onDistanceChanged(it.roundToInt()) },
             valueRange = 5f..200f,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics {
-                contentDescription = "Дистанция виртуальной трости, в сантиметрах"
+                contentDescription = sliderDescription
             }
         )
 
@@ -98,20 +101,20 @@ fun MockCaneDebugPanel(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     shape = MaterialTheme.shapes.small
                 ) {
-                    Text("$distance см")
+                    Text(stringResource(R.string.ef_centimeters, distance))
                 }
             }
         }
 
-        Text("Наклон", style = type.titleMedium)
+        Text(stringResource(R.string.ef_tilt), style = type.titleMedium)
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             for ((direction, label) in listOf(
-                CaneDirection.LEFT to "Влево",
-                CaneDirection.CENTER to "Прямо",
-                CaneDirection.RIGHT to "Вправо"
+                CaneDirection.LEFT to stringResource(R.string.ef_left),
+                CaneDirection.CENTER to stringResource(R.string.ef_straight),
+                CaneDirection.RIGHT to stringResource(R.string.ef_right)
             )) {
                 val isSelected = mockDirection == direction
                 OutlinedButton(

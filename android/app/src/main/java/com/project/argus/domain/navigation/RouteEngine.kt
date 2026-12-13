@@ -31,6 +31,7 @@ class RouteEngine(
                     isActive = false,
                     destinationName = route.destinationName,
                     currentInstruction = prompt,
+                    kyrgyzInstruction = null,
                     hasArrived = true
                 )
             } else {
@@ -43,6 +44,7 @@ class RouteEngine(
                     currentStepIndex = 0,
                     totalSteps = route.steps.size,
                     currentInstruction = firstStep.instruction,
+                    kyrgyzInstruction = firstStep.kyrgyzInstruction,
                     distanceToNextMeters = firstStep.distanceMeters,
                     hasArrived = false
                 )
@@ -73,6 +75,7 @@ class RouteEngine(
                     updatedState = current.copy(
                         currentStepIndex = nextIndex,
                         currentInstruction = nextStep.instruction,
+                        kyrgyzInstruction = nextStep.kyrgyzInstruction,
                         distanceToNextMeters = nextDist,
                         hasArrived = false
                     )
@@ -83,6 +86,7 @@ class RouteEngine(
                     updatedState = current.copy(
                         isActive = false,
                         currentInstruction = arrivedPrompt,
+                        kyrgyzInstruction = null,
                         distanceToNextMeters = 0.0,
                         hasArrived = true
                     )
@@ -118,6 +122,7 @@ class RouteEngine(
                 updatedState = current.copy(
                     currentStepIndex = nextIndex,
                     currentInstruction = nextStep.instruction,
+                    kyrgyzInstruction = nextStep.kyrgyzInstruction,
                     distanceToNextMeters = nextStep.distanceMeters,
                     hasArrived = false
                 )
@@ -128,6 +133,7 @@ class RouteEngine(
                 updatedState = current.copy(
                     isActive = false,
                     currentInstruction = arrivedPrompt,
+                    kyrgyzInstruction = null,
                     distanceToNextMeters = 0.0,
                     hasArrived = true
                 )

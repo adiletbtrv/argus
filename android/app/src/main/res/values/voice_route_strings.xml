@@ -1,0 +1,14 @@
+<resources>
+    <string name="voice_route_review_title">Проверьте адрес</string>
+    <string name="voice_route_review_type_title">Введите адрес</string>
+    <string name="voice_route_review_hint">Выберите вариант или исправьте адрес перед поиском маршрута.</string>
+    <string name="voice_route_review_candidate">Выбрать %1$s</string>
+    <string name="voice_route_review_address">Адрес или место</string>
+    <string name="voice_route_review_submit">Найти маршрут</string>
+    <string name="voice_route_review_cancel">Отмена</string>
+    <string name="voice_route_error_no_match">Не удалось разобрать речь. Введите адрес вручную.</string>
+    <string name="voice_route_error_language">Голосовой ввод на выбранном языке недоступен на этом устройстве. Введите адрес вручную.</string>
+    <string name="voice_route_error_permission">Нет доступа к микрофону. Введите адрес вручную.</string>
+    <string name="voice_route_error_network">Сервис распознавания речи недоступен из-за ошибки сети. Введите адрес вручную.</string>
+    <string name="voice_route_error_service">Голосовой ввод сейчас недоступен. Введите адрес вручную.</string>
+</resources>

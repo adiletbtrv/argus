@@ -30,7 +30,8 @@ data class RouteProgress(
     val totalSteps: Int = 0,
     val currentInstruction: String = "",
     val distanceToNextMeters: Double = 0.0,
-    val hasArrived: Boolean = false
+    val hasArrived: Boolean = false,
+    val kyrgyzInstruction: String? = null
 )
 
 val BISHKEK_CENTER = GeoPoint(latitude = 42.8746, longitude = 74.5698)
