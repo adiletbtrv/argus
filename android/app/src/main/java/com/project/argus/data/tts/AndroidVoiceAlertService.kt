@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import android.util.Log
 import com.project.argus.domain.tts.SpeechCooldownPolicy
 import com.project.argus.domain.tts.VoiceAlertService
@@ -36,12 +37,7 @@ class AndroidVoiceAlertService(
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
             val engine = tts ?: return
-            val ruLocale = Locale.forLanguageTag("ru-RU")
-            val result = engine.setLanguage(ruLocale)
-            if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
-                Log.w(TAG, "Russian TTS not supported, falling back to default locale")
-                engine.setLanguage(Locale.getDefault())
-            }
+            configureRussianVoice(engine)
             engine.setSpeechRate(1.05f)
 
             engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
@@ -71,6 +67,29 @@ class AndroidVoiceAlertService(
         }
     }
 
+    private fun configureRussianVoice(engine: TextToSpeech) {
+        val russian = Locale.forLanguageTag("ru-RU")
+        val offlineVoices = engine.voices.orEmpty()
+            .filter { voice ->
+                voice.locale.language == russian.language &&
+                    !voice.isNetworkConnectionRequired &&
+                    TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in voice.features.orEmpty()
+            }
+            .sortedWith(
+                compareByDescending<Voice> { it.quality }
+                    .thenByDescending { it.locale.country == russian.country }
+                    .thenBy { it.latency }
+                    .thenBy { it.name }
+            )
+        if (offlineVoices.any { engine.setVoice(it) == TextToSpeech.SUCCESS }) return
+
+        val result = engine.setLanguage(russian)
+        if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+            Log.w(TAG, "Russian TTS not supported, falling back to default locale")
+            engine.setLanguage(Locale.getDefault())
+        }
+    }
+
     @Synchronized
     override fun speak(text: String, urgent: Boolean) {
         val trimmed = text.trim()
@@ -81,10 +100,11 @@ class AndroidVoiceAlertService(
         }
 
         val seq = utteranceSequence.incrementAndGet()
+        val spokenText = RussianSpeechText.normalize(trimmed)
         if (urgent) {
-            tts?.speak(trimmed, TextToSpeech.QUEUE_FLUSH, null, "URGENT_$seq")
+            tts?.speak(spokenText, TextToSpeech.QUEUE_FLUSH, null, "URGENT_$seq")
         } else {
-            tts?.speak(trimmed, TextToSpeech.QUEUE_ADD, null, "INFO_$seq")
+            tts?.speak(spokenText, TextToSpeech.QUEUE_ADD, null, "INFO_$seq")
         }
     }
 
