@@ -1,11 +1,11 @@
 # Argus Android Application
 
-> Мобильный голосовой навигатор Eyes-Free (адаптация WeWALK Smart Cane 2) и ассистент компьютерного зрения для незрячих и слабовидящих пользователей на базе Jetpack Compose, HeiGIT / OpenRouteService, CameraX, MediaPipe Tasks и ML Kit.
+> Мобильный голосовой навигатор Eyes-Free (адаптация WeWALK Smart Cane 2) и ассистент компьютерного зрения для незрячих и слабовидящих пользователей на базе Jetpack Compose, HeiGIT / OpenRouteService, CameraX, LiteRT и ML Kit.
 
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-7F52FF?style=flat&logo=kotlin&logoColor=white)](https://kotlinlang.org/)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3DDC84?style=flat&logo=android&logoColor=white)](https://developer.android.com/)
 [![Compose](https://img.shields.io/badge/Jetpack%20Compose-BOM%202026.02.01-4285F4?style=flat&logo=jetpackcompose&logoColor=white)](https://developer.android.com/compose)
-[![MediaPipe](https://img.shields.io/badge/MediaPipe-Tasks%20Vision%201.1.1-00796B?style=flat&logo=google&logoColor=white)](https://ai.google.dev/edge/mediapipe/solutions/vision/object_detector)
+[![LiteRT](https://img.shields.io/badge/LiteRT-1.4.2-00796B?style=flat&logo=google&logoColor=white)](https://developers.google.com/edge/litert/android)
 [![ML Kit](https://img.shields.io/badge/ML%20Kit-Image%20Labeling-FBBC04?style=flat&logo=google&logoColor=white)](https://developers.google.com/ml-kit)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg?style=flat)](../LICENSE)
 
@@ -13,9 +13,19 @@
 
 Android-приложение системы **Argus** объединяет одностороннюю телеметрию умной трости (Bluetooth Classic SPP) с голосовым навигатором **Eyes-Free** (`AudioPriorityRouter`, HeiGIT / OpenRouteService `RouteEngine`, живой GPS `LocationTracker`, локальный `IndoorDemoController`, виртуальная трость `MockCaneSource`) и локальным компьютерным зрением по запросу (`OnDemandVisionCapture` + `DescribeSceneUseCase` `"Что передо мной?"` на 23 навигационных классах COCO + ML Kit).
 
-Весь анализ изображений (`EfficientDet-Lite0` int8 и ML Kit) выполняется **100% локально на устройстве** - видеокадры никогда не передаются в сеть. Интернет-соединение (`INTERNET`) используется только для текстового геокодирования и построения пешего маршрута через единый HeiGIT API при заданном `ORS_API_KEY` (для офлайн-показа есть отдельный демо-маршрут). Приложение входит в состав общего репозитория [Argus](../README.md) и может работать как в паре с аппаратной тростью, так и автономно в эмуляторе AVD.
+Весь анализ изображений (`EfficientDet-Lite2` int8 и ML Kit) выполняется **100% локально на устройстве** - видеокадры никогда не передаются в сеть. Интернет-соединение (`INTERNET`) используется только для текстового геокодирования и построения пешего маршрута через единый HeiGIT API при заданном `ORS_API_KEY` (для офлайн-показа есть отдельный демо-маршрут). Приложение входит в состав общего репозитория [Argus](../README.md) и может работать как в паре с аппаратной тростью, так и автономно в эмуляторе AVD.
 
 ---
+
+
+## Язык подсказок и проверка без выхода на улицу
+
+На главном экране откройте "Голос". Argus проверяет голосовые данные Android. Если офлайн-голос кыргызского языка отсутствует, нажмите "Открыть RHVoice", установите [RHVoice](https://play.google.com/store/apps/details?id=com.github.olga_yakovleva.rhvoice.android), откройте его и загрузите кыргызский голос Азамат. Вернитесь в Argus, нажмите "Проверить снова", выберите "Кыргызча" и "Угуп көрүү". Для возврата к русскому откройте "Үн". Настройки синтезатора TalkBack не меняются. Голосовые данные не входят в APK. После установки проверьте голос без сети.
+
+- Включите демо-маршрут. Прослушайте пять шагов и повторите один из них. На активном шаге переведите имитацию трости с 90 на 45 см. Фраза "Токтоңуз!" должна прервать маршрут, одновременно проверьте вибрацию. Отключите имитацию перед проверкой настоящей трости.
+- В "Обзоре маршрута" укажите два разных адреса. Нужны интернет и ключ ORS. Для озвучки используются [коды маневров ORS](https://giscience.github.io/openrouteservice/api-reference/endpoints/directions/instruction-types), название дороги, расстояние и направление старта. Для неизвестного кода сохраняется исходная инструкция. Ведение при обзоре не запускается.
+- Убедитесь, что смена языка не сдвигает текущий шаг. Язык интерфейса и распознавания адреса остается русским. Проверьте названия Чүй, Ала-Тоо и Өрүк с носителем кыргызского языка.
+- Включите TalkBack, увеличьте системный шрифт до 200%, пройдите экран свайпами в обеих ориентациях. Проверьте ввод без микрофона, повтор, остановку, отказ в доступе к камере и возврат из настроек. Проверяйте речь и доступность на устройстве перед полевым тестом.
 
 ## Содержание
 
@@ -55,11 +65,21 @@ Android-приложение системы **Argus** объединяет од�
 | **Локальный демо-маршрут и виртуальная трость** | `IndoorDemoController` (маршрут по Бишкеку / Ала-Тоо для защиты без GPS с живым P1 сонаром) и `MockCaneSource` (`5..200 см` + `LEFT`/`CENTER`/`RIGHT` для AVD) | Реализовано, покрыто тестами |
 | **Главный экран `EyesFreeScreen` и адаптивный `EyesFreeLayout`** | Палитра Argus Digital Twin, режимы `COMPACT_PORTRAIT`, `STANDARD_PORTRAIT`, `LANDSCAPE_TWO_PANE` и `TABLET_WIDE`, edge-to-edge отступы, состояния сонара и Bluetooth, `FLAG_KEEP_SCREEN_ON` | Реализовано, покрыто тестами |
 | **Однокадровый захват (`OnDemandVisionCapture`, `DescribeSceneUseCase`)** | CameraX `ImageAnalysis` (`640x480`, `YUV_420_888`) привязывается строго на 1 кадр, защищен `runCatching` (включая `UnsatisfiedLinkError` на `x86_64` AVD), мгновенно освобождает камеру и `VisionAnalyzer` | Реализовано, покрыто тестами |
-| **Детекция объектов (23 класса COCO), фильтры и трекинг** | MediaPipe Tasks Vision (`EfficientDet-Lite0` int8, порог `0.45`, `maxResults = 7`) + `ObstacleCatalog` (`dangerPriority` `1..3`) + `BitmapAppearanceExtractor` + `PersonShadowFilter` + `ClothingAnimalDisambiguator` + `TemporalObjectTracker` | Реализовано, покрыто тестами |
+| **Детекция объектов (23 класса COCO), фильтры и трекинг** | LiteRT (`EfficientDet-Lite2` int8, порог `0.45`, до 25 выходных кандидатов) + `ObstacleCatalog` (`dangerPriority` `1..3`) + `BitmapAppearanceExtractor` + `PersonShadowFilter` + `ClothingAnimalDisambiguator` + `TemporalObjectTracker` | Реализовано, покрыто тестами |
 | **Классификация окружения и Sensor Fusion** | Google ML Kit Image Labeling + `HazardClassifier` (лестницы с мебельной защитой, стены, двери) + 5-уровневый арбитраж (`EvaluateHazardsUseCase` + `EvaluateSensorFusionUseCase`) | Реализовано, покрыто тестами |
-| **Озвучка TTS, Bluetooth SPP и виброотклик** | Android TTS (`Locale.forLanguageTag("ru-RU")`) + `SpeechCooldownPolicy` на `SystemClock::elapsedRealtime`, односторонний прием `HC-05`/`HC-06`/`ARGUS` (`AtomicReference` + `connectionGeneration`), двойной импульс `AndroidHapticFeedbackService` | Реализовано, покрыто тестами |
+| **Озвучка TTS, Bluetooth SPP и виброотклик** | Android TTS (ru-RU, ky-KG через RHVoice или системный движок) + `SpeechCooldownPolicy` на `SystemClock::elapsedRealtime`, односторонний прием `HC-05`/`HC-06`/`ARGUS` (`AtomicReference` + `connectionGeneration`), двойной импульс `AndroidHapticFeedbackService` | Реализовано, покрыто тестами |
 
 ---
+
+### Модель камеры
+
+В APK входит `EfficientDet-Lite2` COCO int8 с входом RGB 448x448 и встроенным подавлением дублирующих рамок. Модель работает в LiteRT на CPU без загрузки при первом запуске. Из 80 классов COCO Argus использует существующий набор из 23 классов. ML Kit добавляет контекст сцены. Модель обучена на общих объектах COCO. Рамки и оценка уверенности не подтверждают, что проход безопасен.
+
+- [Исходный файл Google](https://storage.googleapis.com/download.tensorflow.org/models/tflite/task_library/object_detection/android/lite-model_efficientdet_lite2_detection_metadata_1.tflite) и [карточка TensorFlow](https://www.kaggle.com/models/tensorflow/efficientdet/tfLite/lite2-detection-metadata/1).
+- SHA-256 `6fd32c84ab1eb0f7e7f3a7a20a20d7df1530daa8378728f7c79571096286bd52`. Лицензия [Apache 2.0](app/src/main/assets/efficientdet_lite2_LICENSE.txt).
+- Проверка в LiteRT CPU на Windows. На пустом кадре нет результатов с уверенностью от 0.45, а на [контрольном фото Coral](https://github.com/google-coral/test_data/blob/master/cat.bmp) найден класс `cat` с уверенностью 0.695. Это проверка формата и инференса. Она не измеряет качество на маршрутах и задержку на Android.
+- JVM-тесты проверяют перенос координат рамки, фильтрацию ошибочных значений и порог уверенности. Android-тест запускает саму модель из установленного APK на пустом кадре.
+
 
 ## Возможности
 
@@ -85,7 +105,7 @@ Android-приложение системы **Argus** объединяет од�
 | **JDK** | Java 17 или Java 21 | Gradle daemon настроен на `toolchainVersion=21` (`gradle-daemon-jvm.properties`) |
 | **Gradle** | 9.6.0 | Запускается через встроенный Gradle Wrapper (`./gradlew`) |
 | **Устройство / AVD** | Android 8.0+ (смартфон или AVD) | Поддерживается автономная работа и тестирование в эмуляторе через `MockCaneSource` и `IndoorDemoController` |
-| **Синтезатор речи** | Google TTS или аналогичный движок | Голосовой пакет русского языка (`ru-RU`) или системный фолбэк |
+| **Синтезатор речи** | Google TTS или аналогичный движок | Установленный русский или кыргызский офлайн-голос |
 
 ---
 
@@ -137,7 +157,7 @@ android/app/build/outputs/apk/debug/app-debug.apk
 ./gradlew assembleRelease
 ```
 
-В конфигурации release активирована оптимизация R8 для библиотек `androidx.**`, `kotlin.**` и `kotlinx.**`, а также включены keep-правила для JNI-библиотек MediaPipe Tasks (`rules.keep`). Для распространения APK подпишите файл вашим release-ключом в соответствии с [официальным руководством по подписи](https://developer.android.com/studio/publish/app-signing).
+В конфигурации release активирована оптимизация R8 для библиотек `androidx.**`, `kotlin.**` и `kotlinx.**`, а также включены keep-правила для JNI-библиотек LiteRT (`rules.keep`). Для распространения APK подпишите файл вашим release-ключом в соответствии с [официальным руководством по подписи](https://developer.android.com/studio/publish/app-signing).
 
 ---
 
@@ -189,7 +209,7 @@ android/app/build/outputs/apk/debug/app-debug.apk
              └───────────┬─────────────────────┬───────────┘
                          ▼                     ▼
               [ AndroidVoiceAlertService ] [ AndroidHapticFeedbackService ]
-              (TTS ru-RU + Cooldown)       (HapticCooldownGate 1500 мс)
+              (TTS ru-RU / ky-KG + Cooldown)       (HapticCooldownGate 1500 мс)
 ```
 
 ### Пространственные зоны и оценка дистанции
@@ -217,7 +237,7 @@ android/app/build/outputs/apk/debug/app-debug.apk
 Проект построен по принципам **Clean Architecture** и **UDF (Unidirectional Data Flow)** (подробные обоснования см. в [`docs/adr.md`](../docs/adr.md)):
 - **UI-слой** (`ui/eyesfree/`, `ui/main/`, `ui/camera/`) подписывается на `StateFlow<MainUiState>`, управляет адаптивной версткой `EyesFreeLayout`, `LocationTracker`, `FLAG_KEEP_SCREEN_ON`, голосовым вводом `ru-RU`, однокадровым захватом CameraX и семантикой TalkBack.
 - **Domain-слой** (`domain/`) не содержит ни одного импорта `android.*` и `androidx.*` (контролируется в CI скриптом `check_repo_standards.py`) и объединяет `AudioPriorityRouter`, `RouteEngine`, `IndoorDemoController`, `MockCaneSource`, `DescribeSceneUseCase`, `ObstacleCatalog`, `SpeechCooldownPolicy`, `HapticCooldownGate`, `EvaluateHazardsUseCase` и `EvaluateSensorFusionUseCase`.
-- **Data-слой** (`data/`) инкапсулирует `OpenRouteServiceClient` (`api.heigit.org`), MediaPipe / ML Kit, фильтры теней и одежды, односторонний клиент Bluetooth SPP, системный `TextToSpeech` и `Vibrator` / `VibratorManager`.
+- **Data-слой** (`data/`) инкапсулирует `OpenRouteServiceClient` (`api.heigit.org`), LiteRT / ML Kit, фильтры теней и одежды, односторонний клиент Bluetooth SPP, системный `TextToSpeech` и `Vibrator` / `VibratorManager`.
 
 ### Структура каталогов
 
@@ -229,7 +249,7 @@ android/
 │       ├── main/
 │       │   ├── AndroidManifest.xml        # Разрешения INTERNET, RECORD_AUDIO, GPS, CAMERA, BT, VIBRATE
 │       │   ├── assets/
-│       │   │   └── efficientdet_lite0.tflite  # Модель детекции COCO (4.4 МБ, int8)
+│       │   │   └── efficientdet_lite2.tflite  # Модель детекции COCO (7.56 МБ, int8)
 │       │   ├── java/com/project/argus/
 │       │   │   ├── ArgusApplication.kt    # Сборка зависимостей (Router, ORS, Demo, MockCane, Vision)
 │       │   │   ├── MainActivity.kt        # Compose-хост + удержание FLAG_KEEP_SCREEN_ON
@@ -237,7 +257,7 @@ android/
 │       │   │   │   ├── bluetooth/         # BluetoothCaneClient (односторонний SPP, поколения сокета)
 │       │   │   │   ├── haptic/            # AndroidHapticFeedbackService (VibratorManager / VibrationEffect)
 │       │   │   │   ├── navigation/        # OpenRouteServiceClient (api.heigit.org/pelias + directions)
-│       │   │   │   ├── tts/               # AndroidVoiceAlertService (ru-RU TTS + SpeechCooldownPolicy)
+│       │   │   │   ├── tts/               # AndroidVoiceAlertService (ru-RU / ky-KG TTS + SpeechCooldownPolicy)
 │       │   │   │   └── vision/            # VisionAnalyzer, VisionResultProcessor, BitmapAppearanceExtractor,
 │       │   │   │                          # PersonShadowFilter, ClothingAnimalDisambiguator,
 │       │   │   │                          # TemporalObjectTracker, HazardClassifier, SpatialClassifier, LabelFormatter
@@ -257,7 +277,7 @@ android/
 │       │   │       │   └── components/    # HazardBadge, CameraPermissionView
 │       │   │       └── theme/             # Color, Theme, Type (Material 3)
 │       │   ├── keepRules/
-│       │   │   └── rules.keep             # R8/ProGuard keep-правила для MediaPipe и protobuf-lite
+│       │   │   └── rules.keep             # R8/ProGuard keep-правила для LiteRT и protobuf-lite
 │       │   └── res/                       # Векторные иконки, строковые ресурсы, цвета, темы
 │       ├── test/                          # 24 набора модульных JVM-тестов (183 теста, JUnit 4 + Coroutines Test)
 │       └── androidTest/                   # Инструментальные тесты Android (VisionIntegrationTest, EyesFreeScreenTest)
@@ -278,7 +298,7 @@ android/
 | **Android Gradle Plugin** | `9.4.1` | Система сборки Google Android |
 | **Jetpack Compose BOM** | `2026.02.01` | Декларативный UI на базе Material Design 3 |
 | **CameraX** | `1.4.1` | Однокадровый и потоковый захват кадров `YUV_420_888` |
-| **MediaPipe Tasks Vision** | `1.1.1` | Локальный runtime детекции объектов COCO |
+| **LiteRT** | `1.4.2` | Локальный runtime детекции объектов COCO |
 | **Google ML Kit Image Labeling** | `17.0.9` | Локальная классификация контекста окружения сцены |
 | **KotlinX Coroutines** | `1.8.1` | Асинхронные потоки `StateFlow` и корутины |
 | **AndroidX Lifecycle** | `2.11.0` | `ViewModel`, `lifecycle-runtime-compose` |
@@ -305,7 +325,7 @@ android/
 
 ## Конфиденциальность и безопасность
 
-- **100% On-Device Vision**: модели `EfficientDet-Lite0` и ML Kit исполняются локально на устройстве; изображения никогда не отправляются в сеть и не сохраняются на накопитель.
+- **100% On-Device Vision**: модели `EfficientDet-Lite2` и ML Kit исполняются локально на устройстве; изображения никогда не отправляются в сеть и не сохраняются на накопитель.
 - **Строгий контроль ресурсов и секретов**: `OnDemandVisionCapture` закрывает `VisionAnalyzer`, `ImageAnalysis` и `cameraExecutor` сразу после 1 кадра или ошибки; ключ `ORS_API_KEY` хранится только в `android/local.properties` вне Git и передается только в заголовке `Authorization`.
 - **Независимость контуров безопасности**: при закрытии приложения или разряде смартфона трость Argus продолжает автономную работу на базе собственного сонара, гироскопа, прямых LED на `D2`/`D3` и вибромотора в ручке.
 
@@ -379,7 +399,8 @@ cd android
 - [Таблица состояний выходов индикации поворота D2 / D3](../docs/truth_table.md)
 - [Документация OpenRouteService API](https://openrouteservice.org/dev/#/api-docs)
 - [Руководство по CameraX ImageAnalysis](https://developer.android.com/media/camera/camerax/analyze)
-- [MediaPipe Tasks: Object Detection Guide](https://ai.google.dev/edge/mediapipe/solutions/vision/object_detector)
+- [LiteRT для Android](https://developers.google.com/edge/litert/android)
+- [EfficientDet-Lite: размеры моделей, задержка и точность](https://developers.google.com/edge/litert/libraries/modify/object_detection)
 - [Документация Google ML Kit Image Labeling](https://developers.google.com/ml-kit/vision/image-labeling)
 - [Руководство по доступности в Android Accessibility](https://developer.android.com/guide/topics/ui/accessibility)
 
