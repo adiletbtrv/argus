@@ -13,7 +13,7 @@
 
 Android-приложение системы **Argus** объединяет одностороннюю телеметрию умной трости (Bluetooth Classic SPP) с голосовым навигатором **Eyes-Free** (`AudioPriorityRouter`, HeiGIT / OpenRouteService `RouteEngine`, живой GPS `LocationTracker`, локальный `IndoorDemoController`, виртуальная трость `MockCaneSource`) и локальным компьютерным зрением по запросу (`OnDemandVisionCapture` + `DescribeSceneUseCase` `"Что передо мной?"` на 23 навигационных классах COCO + ML Kit).
 
-Весь анализ изображений (`EfficientDet-Lite0` int8 и ML Kit) выполняется **100% локально на устройстве** - видеокадры никогда не передаются в сеть. Интернет-соединение (`INTERNET`) используется только для текстового геокодирования и построения пешего маршрута через единый HeiGIT API при заданном `ORS_API_KEY` (с автоматическим офлайн-фолбэком на `IndoorDemoController`). Приложение входит в состав общего репозитория [Argus](../README.md) и может работать как в паре с аппаратной тростью, так и автономно в эмуляторе AVD.
+Весь анализ изображений (`EfficientDet-Lite0` int8 и ML Kit) выполняется **100% локально на устройстве** - видеокадры никогда не передаются в сеть. Интернет-соединение (`INTERNET`) используется только для текстового геокодирования и построения пешего маршрута через единый HeiGIT API при заданном `ORS_API_KEY` (для офлайн-показа есть отдельный демо-маршрут). Приложение входит в состав общего репозитория [Argus](../README.md) и может работать как в паре с аппаратной тростью, так и автономно в эмуляторе AVD.
 
 ---
 
@@ -46,7 +46,7 @@ Android-приложение системы **Argus** объединяет од�
 
 ## Статус проекта
 
-Текущая стадия: готовность к финальной защите (**версия 1.0, versionCode 1**, **182 модульных JVM-теста в 24 наборах** + 8 инструментальных тестов).
+Текущая стадия: готовность к финальной защите (**версия 1.0, versionCode 1**, **183 модульных JVM-теста в 24 наборах** + 8 инструментальных тестов).
 
 | Функция | Реализация | Состояние |
 |:---|:---|:---:|
@@ -64,7 +64,7 @@ Android-приложение системы **Argus** объединяет од�
 ## Возможности
 
 - **Трехуровневая защита речевого канала (`AudioPriorityRouter`)**: критические сигналы сонара (`< 60 см`) мгновенно прерывают любую текущую фразу через `QUEUE_FLUSH` и вызывают тактильный виброотклик с защитой от дребезга (`1500 мс`), навигационные маневры идут в `P2_NAVIGATION`, а описания сцены и статусы в `P3_ON_DEMAND` никогда не перебивают P1 и P2.
-- **Пешая маршрутизация HeiGIT / OpenRouteService + живой GPS + офлайн-фолбэк**: голосовой ввод адреса на русском языке (`VoiceRouteHelper`, `ru-RU` с безопасной инициализацией `SpeechRecognizer` и диалогом ручного ввода при недоступности распознавания), живые координаты через `LocationTracker` (`LocationManager`), геокодирование `api.heigit.org/pelias/v1/search` с заголовком `Authorization` и пошаговые русские маршруты `api.heigit.org/openrouteservice/v2/directions/foot-walking/geojson` с автоматическим запуском `IndoorDemoController` при отсутствии сети или ключа `ORS_API_KEY`.
+- **Пешая маршрутизация HeiGIT / OpenRouteService + живой GPS + отдельное офлайн-демо**: голосовой ввод адреса на русском языке (`VoiceRouteHelper`, `ru-RU` с безопасной инициализацией `SpeechRecognizer` и диалогом ручного ввода при недоступности распознавания), живые координаты через `LocationTracker` (`LocationManager`), геокодирование `api.heigit.org/pelias/v1/search` с заголовком `Authorization` и пошаговые русские маршруты `api.heigit.org/openrouteservice/v2/directions/foot-walking/geojson` с живой геопозицией и явным сообщением при сбое. Офлайн-демо запускается отдельной кнопкой.
 - **Однокадровое описание сцены (`"Что передо мной?"`)**: по нажатию кнопки `OnDemandVisionCapture` захватывает один кадр `640x480`, прогоняет его через `VisionAnalyzer` и `DescribeSceneUseCase`, немедленно освобождает камеру и озвучивает краткую сводку (лестница/стена/дверь + до 2 приоритетных препятствий с зоной и дальностью). При недоступности камеры на эмуляторе `onOneShotCaptureFailed` чисто сбрасывает ожидание и сообщает `"Камера недоступна"` в `P3_ON_DEMAND`.
 - **Виртуальная трость для AVD и демонстрации (`MockCaneSource` + `MockCaneDebugPanel`)**: встроенная отладочная панель позволяет переключать источник телеметрии на виртуальную трость, задавать дистанцию `5..200 см` и направление `LEFT`/`CENTER`/`RIGHT`, тестируя мгновенный перехват `P1_CRITICAL` без физического `HC-05`.
 - **Курированный каталог 23 классов COCO (`ObstacleCatalog`) и антифлуд-фильтры**:
@@ -106,7 +106,7 @@ Android-приложение системы **Argus** объединяет од�
 ORS_API_KEY=ваш_ключ_openrouteservice
 ```
 
-Скрипт `android/app/build.gradle.kts` передает значение в `BuildConfig.ORS_API_KEY` (ключ отправляется строго в HTTP-заголовке `Authorization`, а не в query-параметре URL). Если ключ не задан, пуст или на устройстве нет интернета, `MainViewModel` автоматически и бесшовно запускает офлайн-фолбэк `IndoorDemoController` (`"Нет сети, запускаю демо-маршрут по Бишкеку"`).
+Скрипт `android/app/build.gradle.kts` передает значение в `BuildConfig.ORS_API_KEY` (ключ отправляется строго в HTTP-заголовке `Authorization`, а не в query-параметре URL). Если геопозиция или маршрут недоступны, приложение показывает и озвучивает причину, которую удалось определить. Для репетиции без сети и GPS нажмите `Демо-маршрут`.
 
 ### Командная строка
 
@@ -259,7 +259,7 @@ android/
 │       │   ├── keepRules/
 │       │   │   └── rules.keep             # R8/ProGuard keep-правила для MediaPipe и protobuf-lite
 │       │   └── res/                       # Векторные иконки, строковые ресурсы, цвета, темы
-│       ├── test/                          # 24 набора модульных JVM-тестов (182 теста, JUnit 4 + Coroutines Test)
+│       ├── test/                          # 24 набора модульных JVM-тестов (183 теста, JUnit 4 + Coroutines Test)
 │       └── androidTest/                   # Инструментальные тесты Android (VisionIntegrationTest, EyesFreeScreenTest)
 ├── gradle/
 │   ├── libs.versions.toml                 # Version Catalog: централизованные зависимости
@@ -289,7 +289,7 @@ android/
 
 | Разрешение | Назначение | Используется в текущей версии |
 |:---|:---|:---:|
-| `android.permission.INTERNET` | Запросы геокодирования и пешего маршрута HeiGIT / OpenRouteService (только текст и координаты) | **Да** (опционально, с офлайн-фолбэком) |
+| `android.permission.INTERNET` | Запросы геокодирования и пешего маршрута HeiGIT / OpenRouteService (только текст и координаты) | **Да** (опционально, для живого маршрута) |
 | `android.permission.RECORD_AUDIO` | Голосовой ввод адреса назначения (`ru-RU` через `SpeechRecognizer`) | **Да** (runtime, с ручным фолбэком) |
 | `android.permission.ACCESS_FINE_LOCATION` | Точные GPS-координаты для `LocationTracker` и пошагового ведения `RouteEngine` (`Haversine < 15 м`, без `maxSdkVersion=30`) | **Да** (запрашивается в runtime) |
 | `android.permission.ACCESS_COARSE_LOCATION` | Приблизительная геолокация и фокус геокодирования | **Да** (запрашивается в runtime) |
@@ -327,11 +327,11 @@ cd android
 ./gradlew connectedDebugAndroidTest
 ```
 
-### Состав тестового набора (182 модульных JVM-теста в 24 наборах + 8 инструментальных)
+### Состав тестового набора (183 модульных JVM-теста в 24 наборах + 8 инструментальных)
 
 | Тестовый класс | Тип | Кол-во | Что верифицируется |
 |:---|:---:|:---:|:---|
-| **`MainViewModelTest`** | Unit (JVM) | 29 | Разрешения, живой GPS (`onLocationUpdated`), `MockCaneSource` P1 `< 60 см`, прерывание P2/P3 сигналом `49 см`, переходы Bluetooth, ручной маршрут, `IndoorDemoController`, онлайн HeiGIT ORS и офлайн-фолбэк, `onOneShotFrameAnalyzed`, `onOneShotCaptureFailed` и 5-уровневый Sensor Fusion. |
+| **`MainViewModelTest`** | Unit (JVM) | 29 | Разрешения, живой GPS (`onLocationUpdated`), `MockCaneSource` P1 `< 60 см`, прерывание P2/P3 сигналом `49 см`, переходы Bluetooth, ручной маршрут, `IndoorDemoController`, онлайн HeiGIT ORS и явное офлайн-демо, `onOneShotFrameAnalyzed`, `onOneShotCaptureFailed` и 5-уровневый Sensor Fusion. |
 | **`VisionResultProcessorTest`** | Unit (JVM) | 18 | Курированный список 23 классов COCO, пороги `0.06/0.12/0.28` и `0.02/0.05/0.14`, сортировка угроз, мебельное подавление лестниц, `TemporalObjectTracker`, фильтрация теней и ложных животных на одежде. |
 | **`EvaluateHazardsUseCaseTest`** | Unit (JVM) | 17 | Иерархия приоритетов, фильтр лестниц (2 кадра подряд в 750 мс), прямое чтение `DetectedObstacle.dangerPriority`, понижение `dangerPriority == 1` до несрочного уровня 5, приоритет `person` выше `chair`. |
 | **`SpeechCooldownPolicyTest`** | Unit (JVM) | 11 | Потокобезопасные кулдауны TTS (`4000 мс` повтор, `2500 мс` общий, поключевые `1500 мс` в `recentUrgentPhrases` против `A->B->A` пинг-понга), откат часов и `reset()`. |
@@ -346,7 +346,7 @@ cd android
 | **`SonarDisplayTest`** | Unit (JVM) | 5 | Нет пакета, нет эха, точные границы `49`/`50`/`59`/`60 см`, скрытие старого показания при потере Bluetooth, восстановление при переподключении и независимость Mock от демо-маршрута. |
 | **`RouteEngineTest`** | Unit (JVM) | 5 | Формула `Haversine`, запуск маршрута, переход к следующему шагу при `< 15 м`, озвучка финиша и остановка маршрута через `P2_NAVIGATION`. |
 | **`BitmapAppearanceExtractorTest`** | Unit (JVM) | 5 | Pure-JVM 16x16 выборка яркости, дисперсии, градиента, цветности, отношения яркости к рамке и отсечение невалидных боксов. |
-| **`CaneTelemetryTest`** | Unit (JVM) | 5 | Парсинг протокола `DIST:<см>,DIR:<курс>`, порог `isCriticalDistance` (`1..34 см`), обработка свободного пути `DIST:-1`. |
+| **`CaneTelemetryTest`** | Unit (JVM) | 6 | Парсинг протокола `DIST:<см>,DIR:<курс>`, порог `isCriticalDistance` (`1..34 см`), отсутствие валидного эха и отклонение поврежденных пакетов. |
 | **`CaneDistanceDisplayTest`** | Unit (JVM) | 5 | Граничные состояния карточки дистанции (`null`, `-1`, `0`, `1`, `34`, `35`, `50`, `51`, `120`), метка `"> 200 СМ"` и полные строки `contentDescription` для TalkBack. |
 | **`IndoorDemoControllerTest`** | Unit (JVM) | 4 | Запуск локального маршрута по Бишкеку, ручной переход `nextStep()`, финиш и гарантированная отмена `autoAdvanceJob` при `stopDemo()`. |
 | **`MockCaneSourceTest`** | Unit (JVM) | 4 | Подключение/отключение `DEMO_MODE`, обновление дистанции `5..200 см` и направления `LEFT`/`CENTER`/`RIGHT`. |

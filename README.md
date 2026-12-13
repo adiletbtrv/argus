@@ -39,9 +39,9 @@
   - Боевой скетч [`firmware/argus_cane/argus_cane.ino`](firmware/argus_cane/argus_cane.ino) работает полностью без `delay()` в `loop()`, реализует программную взаимоблокировку `applyDirectionOutputs()`, защиту I2C, зажим `< 1 см -> 1 см` и симметричную фильтрацию пина зарядки `A1`.
 - **Мобильное приложение (Android):**
   - Чистая архитектура на Kotlin / Jetpack Compose с экраном `EyesFreeScreen` (верхние ~10-12% телеметрия для проектора, `"Маршрут голосом"` `ru-RU`, `"Что передо мной?"`, TalkBack, `FLAG_KEEP_SCREEN_ON`), `AudioPriorityRouter`, OpenRouteService `RouteEngine`, `IndoorDemoController`, `MockCaneSource`, однокадровым `OnDemandVisionCapture` + `DescribeSceneUseCase` и локальным конвейером зрения MediaPipe / ML Kit (`23` класса COCO, фильтры теней/одежды, `TemporalObjectTracker`).
-  - Покрыто **163 модульными JVM-тестами (22 набора)** и 5 инструментальными тестами (подробности в [`android/README.md`](android/README.md)).
+  - Покрыто **183 модульными JVM-тестами (24 набора)** и 8 инструментальными тестами (подробности в [`android/README.md`](android/README.md)).
 - **Инфраструктура качества (CI и стандарты):**
-  - На каждом Pull Request автоматически выполняются 3 независимые джобы GitHub Actions (Android `163` JVM-теста + `androidTest` + сборка APK, `5` C++17 тестов с `-Werror`, `16` Python-тестов + аудит стандартов и контрактов) и авторазметка метаданных PR.
+  - На каждом Pull Request автоматически выполняются 3 независимые джобы GitHub Actions (Android `183` JVM-теста + `androidTest` + сборка APK, `5` C++17 тестов с `-Werror`, `16` Python-тестов + аудит стандартов и контрактов) и авторазметка метаданных PR.
 
 ---
 
@@ -155,7 +155,7 @@ argus/
 │   ├── labeler.yml                       # Карта путей для actions/labeler@v5
 │   └── PULL_REQUEST_TEMPLATE.md          # Шаблон описания Pull Request
 ├── android/                              # Мобильное приложение Eyes-Free (Kotlin, Compose, ORS, CameraX)
-│   ├── app/                              # Исходный код (data, domain, ui), 163 теста и модель TFLite
+│   ├── app/                              # Исходный код (data, domain, ui), 183 теста и модель TFLite
 │   ├── gradle/                           # Version catalog и конфигурация Gradle Wrapper
 │   └── README.md                         # Подробная документация Android-приложения
 ├── docs/
@@ -165,8 +165,9 @@ argus/
 │   └── upgrade-plan-pre-midterm.md       # План инженерной модернизации контуров
 ├── firmware/
 │   ├── argus_cane/
-│   │   └── argus_cane.ino                # Основная неблокирующая прошивка Arduino Nano
-│   └── direction_logic/                  # Классификатор наклона (C++) и 5 модульных тестов C++17
+│   │   ├── argus_cane.ino                # Основной скетч Arduino Nano
+│   │   └── direction_logic.*             # Классификатор наклона (C++)
+│   └── direction_logic/                  # 5 модульных тестов C++17
 ├── hardware/
 │   ├── tinkercad/                        # Схемы и документация базовых прототипов P0000-P0003
 │   └── wokwi/                            # Интерактивные стенды Wokwi P0004-P0007 и промпты сборки
@@ -195,14 +196,16 @@ argus/
 
 ## Инструкция быстрого запуска для жюри (демонстрация)
 
+На образце от 13 декабря - белая облегченная труба, черная ABS-рукоять, отдельный бокс электроники с внутренней металлической скобой на двух болтах и нижний бокс сонара на угловом кронштейне. Питание Battery Shield V3 выведено с боковых площадок 5V/GND. Клипса телефона отложена. [Чек-лист сборки и репетиции](docs/test-checklist.md) и [Digital Twin](3d-visualization/README.md).
+
 Комплекс поддерживает два независимых сценария демонстрации на защите.
 
 ### Сценарий А - Eyes-Free Demo Mode (смартфон или AVD без аппаратной трости)
-1. При необходимости добавьте `ORS_API_KEY=...` в `android/local.properties` (без ключа приложение автоматически использует офлайн-фолбэк `IndoorDemoController`).
+1. Для живого поиска нужны ключ ORS_API_KEY, сеть и доступ приложения к геопозиции. Для офлайн-показа выберите локальный демо-маршрут.
 2. Установите `app-debug.apk` (из артефакта `app-debug` GitHub Actions или локальной сборки `cd android && ./gradlew assembleDebug`) на смартфон Android 8.0+ или в AVD.
 3. Откройте приложение **Argus**: откроется высококонтрастный экран `EyesFreeScreen` с верхней полосой телеметрии (~10-12% для проектора) и удержанием `FLAG_KEEP_SCREEN_ON`.
 4. **Проверка навигации и фолбэка:**
-   - Нажмите **`"Маршрут голосом"`** (`ru-RU`) и назовите точку в Бишкеке (например, `"ЦУМ"`), либо введите адрес в резервном диалоге. При наличии ключа и сети построится маршрут OpenRouteService; без сети автоматически запустится локальный маршрут по Бишкеку (`IndoorDemoController`).
+   - Нажмите **`"Маршрут голосом"`** (`ru-RU`) и назовите точку в Бишкеке (например, `"ЦУМ"`), либо введите адрес в резервном диалоге. Приложение строит маршрут от геопозиции телефона. При ошибке поиска или геопозиции оно сообщает о проблеме. Демо-маршрут запускается своей кнопкой.
    - Либо нажмите **`"Демо-маршрут"`** (повторные нажатия продвигают шаги маршрута по площади Ала-Тоо без GPS).
 5. **Проверка приоритета `P1_CRITICAL` через `MockCaneSource`:**
    - Включите виртуальную трость в `MockCaneDebugPanel` и сдвиньте ползунок дистанции ниже `60 см` (например, `42 см`): `AudioPriorityRouter` мгновенно прервет любую фразу `P2`/`P3` через `QUEUE_FLUSH` сообщением `"Стоп, препятствие 42 см"` и подаст виброимпульс (`1500 мс` кулдаун).
@@ -226,7 +229,7 @@ argus/
 
 | Контур проверки | CI Job / Механизм | Объем и критерий прохождения | Команда локального запуска |
 |:---|:---|:---|:---|
-| **Android Unit + androidTest + APK** | `build-and-test` | **163/163** JVM-тестов (22 набора), компиляция `androidTest`, сборка `app-debug.apk` | `cd android && ./gradlew testDebugUnitTest compileDebugAndroidTestKotlin assembleDebug` |
+| **Android Unit + androidTest + APK** | `build-and-test` | **183/183** JVM-тестов (24 набора), компиляция `androidTest`, сборка `app-debug.apk` | `cd android && ./gradlew testDebugUnitTest compileDebugAndroidTestKotlin assembleDebug` |
 | **Firmware C++ Direction Logic** | `firmware-tests` | **5/5** модульных C++17 тестов без единого предупреждения (`-Wall -Wextra -Werror`) | `g++ -std=c++17 -Wall -Wextra -Werror firmware/direction_logic/test_direction_logic.cpp firmware/argus_cane/direction_logic.cpp -o test_runner && ./test_runner` |
 | **Стандарты и контракты репозитория** | `repo-standards` | **16/16** `unittest` + аудит всех файлов: UTF-8, типографика, односторонний Bluetooth, чистота `domain/` | `python3 -m unittest discover -s scripts -p "test_*.py" -v && python3 scripts/check_repo_standards.py` |
 | **Метаданные и ревью Pull Request** | `pr-metadata` + `CODEOWNERS` | Авторазметка лейблов (`app`, `firmware`, `hardware`, `docs`), автора, вехи `"Финал"` и ревьюеров по путям | Срабатывает автоматически на событиях `pull_request` (`opened`, `synchronize`, `reopened`) |
