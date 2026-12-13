@@ -96,7 +96,7 @@ class CheckRepoStandardsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             self._init_clean_repo(root)
-            for ignored in (".git", "build", ".gradle", ".idea"):
+            for ignored in (".git", "build", ".gradle", ".idea", "3d-visualization/node_modules"):
                 bad = root / ignored / "bad.md"
                 bad.parent.mkdir(parents=True, exist_ok=True)
                 bad.write_text("Bad char: \u0451 \u2014 \ufffd\n", encoding="utf-8")
