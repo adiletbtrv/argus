@@ -20,7 +20,7 @@ import kotlin.math.roundToInt
 @Composable
 internal fun RoutePreviewDialog(
     preview: PreviewWalkingRoute,
-    onRead: (String) -> Unit,
+    onRead: (com.project.argus.domain.navigation.RouteStep) -> Unit,
     allowSpeech: Boolean,
     onClose: () -> Unit
 ) {
@@ -64,7 +64,7 @@ internal fun RoutePreviewDialog(
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("Шаг ${index + 1} из ${route.steps.size}", color = MaterialTheme.colorScheme.primary)
                             Text(step.instruction, announcement, style = MaterialTheme.typography.titleLarge)
-                            OutlinedButton(onClick = { onRead(step.instruction) }, enabled = allowSpeech) {
+                            OutlinedButton(onClick = { onRead(step) }, enabled = allowSpeech) {
                                 Text("Прослушать шаг")
                             }
                         }

@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.project.argus.ui.main.MainScreen
+import com.project.argus.ui.main.SpeechSettings
 import com.project.argus.ui.main.MainViewModel
 import com.project.argus.ui.theme.ArgusTheme
 
@@ -39,6 +40,7 @@ class MainActivity : ComponentActivity() {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                     MainScreen(
                         uiState = uiState,
+                        speechLanguageControl = { SpeechSettings(application as ArgusApplication) },
                         onPermissionResult = viewModel::onCameraPermissionResult,
                         onBluetoothPermissionResult = viewModel::onBluetoothPermissionResult,
                         onInitialCheck = viewModel::onInitialPermissionCheck,

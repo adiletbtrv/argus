@@ -50,8 +50,9 @@ fun MainScreen(
     onMockDistanceChanged: (Int) -> Unit = {},
     onMockDirectionChanged: (CaneDirection) -> Unit = {},
     previewRoute: PreviewWalkingRoute = PreviewWalkingRoute(null),
-    onReadPreview: (String) -> Unit = {},
+    onReadPreview: (com.project.argus.domain.navigation.RouteStep) -> Unit = {},
     onRepeatInstruction: () -> Unit = {},
+    speechLanguageControl: @Composable () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -80,8 +81,6 @@ fun MainScreen(
 
     val startupPermissions = remember {
         buildList {
-            add(Manifest.permission.CAMERA)
-            add(Manifest.permission.RECORD_AUDIO)
             add(Manifest.permission.ACCESS_FINE_LOCATION)
             add(Manifest.permission.ACCESS_COARSE_LOCATION)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -125,7 +124,6 @@ fun MainScreen(
     val multiplePermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
-        val cameraGranted = permissions[Manifest.permission.CAMERA] ?: isGranted(Manifest.permission.CAMERA)
         val bluetoothGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             permissions[Manifest.permission.BLUETOOTH_CONNECT] ?: hasBluetoothPermission()
         } else {
@@ -134,8 +132,6 @@ fun MainScreen(
         hasLocationPermission = (permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true) ||
             (permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true) ||
             hasAnyLocationPermission()
-        if (Manifest.permission.CAMERA in permissions) cameraRequestCompleted = true
-        onPermissionResult(cameraGranted)
         onBluetoothPermissionResult(bluetoothGranted)
     }
 
@@ -169,6 +165,7 @@ fun MainScreen(
             onManualDestinationSubmit = onVoiceDestinationRecognized,
             onStopRouteClick = onStopRouteClicked,
             previewRoute = previewRoute,
+            speechLanguageControl = speechLanguageControl,
             onReadPreview = onReadPreview,
             onRepeatInstruction = onRepeatInstruction,
             onDescribeAheadClick = {

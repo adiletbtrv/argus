@@ -3,6 +3,8 @@ package com.project.argus
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
@@ -36,12 +38,30 @@ class EyesFreeScreenTest {
     @Test
     fun previewCanOpenAndCloseWithoutLocationOrCamera() {
         compose.setContent { TestScreen(MainUiState()) }
-        compose.onNodeWithText("Обзор маршрута").performClick()
+        compose.onNodeWithText("Обзор маршрута").performScrollTo().performClick()
         compose.onNodeWithText("Откуда").assertExists()
         compose.onNodeWithText("Куда").assertExists()
         compose.onNodeWithText("Построить").assertIsNotEnabled()
         compose.onNodeWithText("Закрыть").performClick()
         compose.onNodeWithText("Маршрут голосом").assertExists()
+    }
+
+    @Test
+    fun typedDestinationAndVoiceSettingsAreDirectlyReachable() {
+        var openedVoiceSettings = false
+        compose.setContent {
+            TestScreen(MainUiState(), speechLanguageControl = {
+                TextButton(onClick = { openedVoiceSettings = true }) { Text("Голос") }
+            })
+        }
+
+        compose.onNodeWithText("Голос").performClick()
+        compose.onNodeWithText("Ввести адрес").performScrollTo().performClick()
+        compose.onNodeWithText("Адрес").assertExists()
+        compose.onNodeWithText("Построить маршрут").assertIsNotEnabled()
+        compose.onNodeWithText("Отмена").performClick()
+
+        compose.runOnIdle { assertEquals(true, openedVoiceSettings) }
     }
 
     @Test
@@ -159,7 +179,8 @@ private fun TestScreen(
     state: MainUiState,
     onVoice: () -> Unit = {},
     onScene: () -> Unit = {},
-    onStop: () -> Unit = {}
+    onStop: () -> Unit = {},
+    speechLanguageControl: @Composable () -> Unit = {}
 ) {
     ArgusTheme {
         EyesFreeScreen(
@@ -171,7 +192,8 @@ private fun TestScreen(
             onIndoorDemoClick = {},
             onToggleMockCane = {},
             onMockDistanceChanged = {},
-            onMockDirectionChanged = {}
+            onMockDirectionChanged = {},
+            speechLanguageControl = speechLanguageControl
         )
     }
 }

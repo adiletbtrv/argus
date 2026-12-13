@@ -4,32 +4,35 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 
+internal val RouteActionContainer = Color(0xFF1D4ED8)
+
 internal val DarkColorScheme = darkColorScheme(
-    background = Color(0xFF0A0E14),
+    background = Color(0xFF090D16),
     onBackground = Color(0xFFF8FAFC),
-    surface = Color(0xFF111827),
+    surface = Color(0xFF131C2E),
     onSurface = Color(0xFFF8FAFC),
-    surfaceVariant = Color(0xFF1E293B),
+    surfaceVariant = Color(0xFF182234),
     onSurfaceVariant = Color(0xFFCBD5E1),
-    surfaceContainerHigh = Color(0xFF1E293B),
-    surfaceContainerLow = Color(0xFF111827),
-    outline = Color(0xFF94A3B8),
-    outlineVariant = Color(0xFF475569),
+    surfaceContainerHigh = Color(0xFF182234),
+    surfaceContainerLow = Color(0xFF131C2E),
+    outline = Color(0xFF879DB8),
+    inversePrimary = Color(0xFF1D4ED8),
+    outlineVariant = Color(0xFF3D506D),
     primary = Color(0xFF93C5FD),
     onPrimary = Color(0xFF101E42),
-    primaryContainer = Color(0xFF101E42),
-    onPrimaryContainer = Color(0xFFE0E7FF),
-    secondary = Color(0xFF5EEAD4),
-    onSecondary = Color(0xFF0D3B3E),
-    secondaryContainer = Color(0xFF0D3B3E),
-    onSecondaryContainer = Color(0xFFCCFBF1),
+    primaryContainer = Color(0xFF18305B),
+    onPrimaryContainer = Color(0xFFDCE8FF),
+    secondary = Color(0xFF38BDF8),
+    onSecondary = Color(0xFF16304A),
+    secondaryContainer = Color(0xFF16304A),
+    onSecondaryContainer = Color(0xFFDAF1FF),
     tertiary = Color(0xFFFBBF24),
     onTertiary = Color(0xFF451A03),
     tertiaryContainer = Color(0xFF422006),
     onTertiaryContainer = Color(0xFFFEF3C7),
     error = Color(0xFFFCA5A5),
     onError = Color(0xFF450A0A),
-    errorContainer = Color(0xFF671616),
+    errorContainer = Color(0xFF991B1B),
     onErrorContainer = Color(0xFFFFE4E6)
 )
 
@@ -44,7 +47,7 @@ internal val LightColorScheme = lightColorScheme(
     surfaceContainerLow = Color(0xFFF8FAFC),
     outline = Color(0xFF64748B),
     outlineVariant = Color(0xFFCBD5E1),
-    primary = Color(0xFF1E40AF),
+    primary = Color(0xFF1D4ED8),
     onPrimary = Color.White,
     primaryContainer = Color(0xFFEFF6FF),
     onPrimaryContainer = Color(0xFF101E42),

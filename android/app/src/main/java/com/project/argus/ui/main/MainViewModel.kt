@@ -256,9 +256,9 @@ class MainViewModel(
         routeEngine.repeatCurrentInstruction()
     }
 
-    fun readPreview(instruction: String) {
+    fun readPreview(step: com.project.argus.domain.navigation.RouteStep) {
         if (!_uiState.value.routeProgress.isActive) {
-            audioPriorityRouter.route("Обзор. $instruction", AudioPriority.P2_NAVIGATION)
+            audioPriorityRouter.route("Обзор. ${routeEngine.spokenStep(step)}", AudioPriority.P2_NAVIGATION)
         }
     }
 
