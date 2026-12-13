@@ -152,7 +152,7 @@ class MainViewModelTest {
         assertTrue(state.isScanning)
 
         assertEquals(1, fakeSpeechOutput.spokenMessages.size)
-        assertEquals("Камера активирована. Сканирование окружения запущено.", fakeSpeechOutput.spokenMessages[0].first)
+        assertEquals("Камера доступна для описания по запросу.", fakeSpeechOutput.spokenMessages[0].first)
         assertFalse(fakeSpeechOutput.spokenMessages[0].second)
     }
 
@@ -165,7 +165,7 @@ class MainViewModelTest {
         assertFalse(state.isScanning)
 
         assertEquals(1, fakeSpeechOutput.spokenMessages.size)
-        assertEquals("Для работы системы Argus требуется разрешение на использование камеры.", fakeSpeechOutput.spokenMessages[0].first)
+        assertEquals("Без доступа к камере описание недоступно. Маршруты работают.", fakeSpeechOutput.spokenMessages[0].first)
     }
 
     @Test
@@ -607,6 +607,7 @@ class MainViewModelTest {
         fakeSpeechOutput.currentlySpeaking = true
         assertEquals("Стоп, препятствие 30 см" to true, fakeSpeechOutput.spokenMessages.last())
 
+        viewModel.onDescribeAheadRequested()
         // On-demand P3 frame arrives while P1 is protected/speaking -> updates text in UI, does NOT interrupt P1
         viewModel.onOneShotFrameAnalyzed(
             VisionFrameResult(
@@ -723,6 +724,8 @@ class MainViewModelTest {
         nowMs += 1_600L
         fakeSpeechOutput.currentlySpeaking = false
 
+        timedVm.onInitialPermissionCheck(true)
+        timedVm.onDescribeAheadRequested()
         timedVm.onOneShotFrameAnalyzed(
             VisionFrameResult(
                 obstacles = listOf(
@@ -900,5 +903,21 @@ class MainViewModelTest {
         assertTrue(gpsVm.uiState.value.routeProgress.isActive)
         assertEquals("ЦУМ", gpsVm.uiState.value.routeProgress.destinationName)
         assertFalse("Active indoor demo must stop when live online route starts", gpsVm.uiState.value.isIndoorDemoActive)
+    }
+
+    @Test
+    fun `each scene request needs a fresh frame and ignores late callbacks`() = runTest {
+        viewModel.onInitialPermissionCheck(true)
+        viewModel.onDescribeAheadRequested()
+        val frame = VisionFrameResult(frameWidth = 640, frameHeight = 480)
+        viewModel.onOneShotFrameAnalyzed(frame)
+        viewModel.onOneShotCaptureFailed("late")
+        assertFalse(viewModel.uiState.value.lastSceneDescription == "late")
+        viewModel.onDescribeAheadRequested()
+        assertTrue(viewModel.uiState.value.isVisionSnapshotPending)
+        viewModel.onCameraPermissionResult(false)
+        assertFalse(viewModel.uiState.value.isVisionSnapshotPending)
+        viewModel.onOneShotFrameAnalyzed(frame.copy(frameWidth = 800))
+        assertEquals(frame, viewModel.uiState.value.latestFrameResult)
     }
 }

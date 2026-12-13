@@ -134,17 +134,27 @@ class MainViewModel(
         bluetoothClient.connect()
     }
 
+    private fun updateCameraPermission(granted: Boolean) {
+        _uiState.update {
+            it.copy(
+                hasCameraPermission = granted,
+                isScanning = granted,
+                isVisionSnapshotPending = granted && it.isVisionSnapshotPending
+            )
+        }
+    }
+
     fun onCameraPermissionResult(granted: Boolean) {
-        _uiState.update { it.copy(hasCameraPermission = granted, isScanning = granted) }
+        updateCameraPermission(granted)
         if (granted) {
-            speechOutput.speak("Камера активирована. Сканирование окружения запущено.")
+            speechOutput.speak("Камера доступна для описания по запросу.")
         } else {
-            speechOutput.speak("Для работы системы Argus требуется разрешение на использование камеры.")
+            speechOutput.speak("Без доступа к камере описание недоступно. Маршруты работают.")
         }
     }
 
     fun onInitialPermissionCheck(granted: Boolean) {
-        _uiState.update { it.copy(hasCameraPermission = granted, isScanning = granted) }
+        updateCameraPermission(granted)
         if (granted && !initialReadySpoken) {
             initialReadySpoken = true
             speechOutput.speak("Система Argus готова к работе.")
@@ -329,7 +339,7 @@ class MainViewModel(
         audioPriorityRouter.route(message, AudioPriority.P2_NAVIGATION)
     }
 
-    fun onDescribeAheadRequested(nowMs: Long = System.currentTimeMillis()) {
+    fun onDescribeAheadRequested() {
         val current = _uiState.value
         if (!current.hasCameraPermission) {
             val msg = "Нужен доступ к камере"
@@ -338,38 +348,26 @@ class MainViewModel(
             return
         }
 
-        val cached = current.latestFrameResult
-        if (cached != null && nowMs >= cached.timestamp && nowMs - cached.timestamp <= FRESH_FRAME_WINDOW_MS) {
-            val description = describeSceneUseCase(cached)
-            _uiState.update {
-                it.copy(
-                    isVisionSnapshotPending = false,
-                    lastSceneDescription = description
-                )
-            }
-            audioPriorityRouter.route(description, AudioPriority.P3_ON_DEMAND)
-        } else {
-            _uiState.update { it.copy(isVisionSnapshotPending = true) }
-        }
+        _uiState.update { it.copy(isVisionSnapshotPending = true) }
     }
 
     fun onOneShotFrameAnalyzed(result: VisionFrameResult) {
-        viewModelScope.launch(defaultDispatcher) {
-            val hazardsDecision = evaluateHazardsUseCase(result)
-            val description = describeSceneUseCase(result)
-            _uiState.update { current ->
-                current.copy(
-                    isVisionSnapshotPending = false,
-                    latestFrameResult = result,
-                    validatedHazards = hazardsDecision.validatedHazards,
-                    lastSceneDescription = description
-                )
-            }
-            audioPriorityRouter.route(description, AudioPriority.P3_ON_DEMAND)
+        if (!_uiState.value.isVisionSnapshotPending) return
+        val hazards = evaluateHazardsUseCase(result)
+        val description = describeSceneUseCase(result)
+        _uiState.update {
+            it.copy(
+                isVisionSnapshotPending = false,
+                latestFrameResult = result,
+                validatedHazards = hazards.validatedHazards,
+                lastSceneDescription = description
+            )
         }
+        audioPriorityRouter.route(description, AudioPriority.P3_ON_DEMAND)
     }
 
     fun onOneShotCaptureFailed(reason: String = DEFAULT_CAPTURE_ERROR_MESSAGE) {
+        if (!_uiState.value.isVisionSnapshotPending) return
         _uiState.update { current ->
             current.copy(
                 isVisionSnapshotPending = false,
@@ -436,7 +434,6 @@ class MainViewModel(
     }
 
     companion object {
-        private const val FRESH_FRAME_WINDOW_MS = 1500L
         private const val LISTENING_VOICE_BANNER = "Слушаю адрес назначения..."
         private const val DEFAULT_CAPTURE_ERROR_MESSAGE = "Камера недоступна"
 

@@ -4,9 +4,11 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Matrix
+import android.os.SystemClock
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import com.google.mediapipe.framework.image.BitmapImageBuilder
+import com.google.mediapipe.framework.image.MPImage
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.objectdetector.ObjectDetector
@@ -27,6 +29,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class VisionAnalyzer(
     context: Context,
     private val processor: VisionProcessor = VisionResultProcessor(),
+    private val requireObjectDetection: Boolean = false,
     private val onResult: (VisionFrameResult) -> Unit
 ) : ImageAnalysis.Analyzer, Closeable {
 
@@ -46,13 +49,18 @@ class VisionAnalyzer(
     )
 
     // 2. Image Labeler: detects environmental context (Stairs, Furniture, Wall, Door)
-    private val imageLabeler = ImageLabeling.getClient(
-        ImageLabelerOptions.Builder()
-            .setConfidenceThreshold(0.40f)
-            .build()
-    )
+    private val imageLabeler = try {
+        ImageLabeling.getClient(
+            ImageLabelerOptions.Builder()
+                .setConfidenceThreshold(0.40f)
+                .build()
+        )
+    } catch (error: Exception) {
+        runCatching { objectDetector.close() }
+        throw error
+    }
 
-    private var lastAnalyzedTimestamp = 0L
+    private var lastAnalyzedAtMs: Long? = null
     private val frameIntervalMs = 180L // ~5.5 FPS for optimal battery and performance
     private val isClosed = AtomicBoolean(false)
     private val nativeClosed = AtomicBoolean(false)
@@ -71,13 +79,15 @@ class VisionAnalyzer(
         }
 
         val currentTimestamp = System.currentTimeMillis()
-        if (currentTimestamp - lastAnalyzedTimestamp < frameIntervalMs) {
+        val nowMs = SystemClock.elapsedRealtime()
+        val lastFrameMs = lastAnalyzedAtMs
+        if (lastFrameMs != null && nowMs - lastFrameMs < frameIntervalMs) {
             imageProxy.close()
             return
         }
 
-        val mediaImage = imageProxy.image
-        if (mediaImage == null) {
+        val mediaImage = if (requireObjectDetection) null else imageProxy.image
+        if (!requireObjectDetection && mediaImage == null) {
             imageProxy.close()
             return
         }
@@ -88,11 +98,24 @@ class VisionAnalyzer(
         }
 
         var delegatedToLabeler = false
+        var proxyClosed = false
         var rawBitmap: Bitmap? = null
         var bitmap: Bitmap? = null
+        var snapshotImage: MPImage? = null
+
+        fun releaseFrame() {
+            try {
+                snapshotImage?.close()
+                bitmap?.takeUnless { it.isRecycled }?.recycle()
+                rawBitmap?.takeUnless { it.isRecycled }?.recycle()
+                if (!proxyClosed) imageProxy.close()
+            } finally {
+                isProcessing.set(false)
+            }
+        }
 
         try {
-            lastAnalyzedTimestamp = currentTimestamp
+            lastAnalyzedAtMs = nowMs
             val rotationDegrees = imageProxy.imageInfo.rotationDegrees
 
             val isRotated = rotationDegrees == 90 || rotationDegrees == 270
@@ -127,6 +150,7 @@ class VisionAnalyzer(
                     emptyList()
                 } else {
                     val mpImage = BitmapImageBuilder(preparedBitmap).build()
+                    if (requireObjectDetection) snapshotImage = mpImage
                     try {
                         synchronized(detectorLock) {
                             if (isClosed.get() || nativeClosed.get()) {
@@ -158,70 +182,63 @@ class VisionAnalyzer(
                             }
                         }
                     } finally {
-                        mpImage.close()
+                        if (snapshotImage == null) mpImage.close()
                     }
                 }
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                if (requireObjectDetection) throw error
                 emptyList()
-            } finally {
-                bitmap?.let { bmp ->
-                    if (!bmp.isRecycled) {
-                        bmp.recycle()
-                    }
-                }
-                rawBitmap?.let { raw ->
-                    if (!raw.isRecycled) {
-                        raw.recycle()
-                    }
-                }
-                bitmap = null
-                rawBitmap = null
             }
 
-            if (isClosed.get()) {
-                return
+            if (isClosed.get()) return
+
+            val inputImage = if (requireObjectDetection) {
+                // Keep snapshotImage alive until ML Kit finishes because closing it recycles the bitmap.
+                val preparedBitmap = checkNotNull(bitmap)
+                imageProxy.close()
+                proxyClosed = true
+                InputImage.fromBitmap(preparedBitmap, 0)
+            } else {
+                InputImage.fromMediaImage(checkNotNull(mediaImage), rotationDegrees)
             }
 
-            val inputImage = InputImage.fromMediaImage(mediaImage, rotationDegrees)
+            imageLabeler.process(inputImage).addOnCompleteListener { task ->
+                val frameResult = try {
+                    if (isClosed.get() || !task.isSuccessful) return@addOnCompleteListener
 
-            imageLabeler.process(inputImage)
-                .addOnSuccessListener { labels ->
-                    if (isClosed.get()) return@addOnSuccessListener
-                    val rawLabels = labels.map { RawLabel(it.text, it.confidence) }
+                    val rawLabels = task.result.map { RawLabel(it.text, it.confidence) }
+                    synchronized(detectorLock) {
+                        if (isClosed.get()) return@addOnCompleteListener
+                        processor.process(
+                            detectedObjects = rawObjects,
+                            imageLabels = rawLabels,
+                            imageWidth = imageWidth,
+                            imageHeight = imageHeight,
+                            timestamp = currentTimestamp
+                        )
+                    }
+                } catch (_: Exception) {
+                    // A later frame can succeed. The snapshot owner bounds the total wait.
+                    return@addOnCompleteListener
+                } finally {
+                    releaseFrame()
+                }
 
-                    val frameResult = processor.process(
-                        detectedObjects = rawObjects,
-                        imageLabels = rawLabels,
-                        imageWidth = imageWidth,
-                        imageHeight = imageHeight,
-                        timestamp = currentTimestamp
-                    )
-
-                    onResult(frameResult)
-                }
-                .addOnFailureListener {
-                    // Dropped or failed frame handled gracefully
-                }
-                .addOnCompleteListener {
-                    isProcessing.set(false)
-                    imageProxy.close()
-                }
+                if (!isClosed.get()) onResult(frameResult)
+            }
             delegatedToLabeler = true
         } catch (_: Exception) {
-            // Frame skipped; outer finally closes imageProxy if not delegated
+            // Skip this frame and release it so CameraX can deliver the next one.
         } finally {
-            if (!delegatedToLabeler) {
-                isProcessing.set(false)
-                imageProxy.close()
-            }
+            if (!delegatedToLabeler) releaseFrame()
         }
     }
 
     override fun close() {
         isClosed.set(true)
-        processor.reset()
         if (!nativeClosed.compareAndSet(false, true)) return
         synchronized(detectorLock) {
+            runCatching { processor.reset() }
             runCatching { objectDetector.close() }
         }
         runCatching { imageLabeler.close() }
