@@ -13,7 +13,8 @@ data class GeoPoint(
 data class RouteStep(
     val instruction: String,
     val distanceMeters: Double,
-    val targetPoint: GeoPoint
+    val targetPoint: GeoPoint,
+    val kyrgyzInstruction: String? = null
 )
 
 data class NavigationRoute(

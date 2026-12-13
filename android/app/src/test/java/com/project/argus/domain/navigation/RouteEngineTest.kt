@@ -134,4 +134,18 @@ class RouteEngineTest {
         assertFalse(engine.progress.value.hasArrived)
         assertFalse(engine.repeatCurrentInstruction())
     }
+
+    @Test
+    fun languageSwitchAffectsRepeatWithoutMovingTheRoute() {
+        var kyrgyz = true
+        val localized = RouteEngine(router, preferKyrgyz = { kyrgyz })
+        val first = sampleRoute.steps.first().copy(kyrgyzInstruction = "Түз жүрүңүз")
+        localized.startRoute(sampleRoute.copy(steps = listOf(first)))
+        assertTrue(speech.spoken.last().first.endsWith("Түз жүрүңүз"))
+        assertEquals(first.instruction, localized.progress.value.currentInstruction)
+        kyrgyz = false
+        localized.repeatCurrentInstruction()
+        assertEquals(first.instruction, speech.spoken.last().first)
+        assertEquals(0, localized.progress.value.currentStepIndex)
+    }
 }

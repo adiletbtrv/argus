@@ -9,13 +9,17 @@ import kotlinx.coroutines.flow.asStateFlow
 // Manages active turn-by-turn walking route progression and announces instructions at P2 priority.
 class RouteEngine(
     private val audioRouter: AudioPriorityRouter,
-    private val stepArrivalRadiusMeters: Double = DEFAULT_STEP_ARRIVAL_RADIUS_METERS
+    private val stepArrivalRadiusMeters: Double = DEFAULT_STEP_ARRIVAL_RADIUS_METERS,
+    private val preferKyrgyz: () -> Boolean = { false }
 ) {
     private val lock = Any()
     private var activeRoute: NavigationRoute? = null
 
     private val _progress = MutableStateFlow(RouteProgress())
     val progress: StateFlow<RouteProgress> = _progress.asStateFlow()
+
+    fun spokenStep(step: RouteStep): String =
+        if (preferKyrgyz()) step.kyrgyzInstruction ?: step.instruction else step.instruction
 
     fun startRoute(route: NavigationRoute) {
         val prompt: String
@@ -32,7 +36,7 @@ class RouteEngine(
             } else {
                 val firstStep = route.steps.first()
                 activeRoute = route
-                prompt = "Маршрут до ${route.destinationName}. ${firstStep.instruction}"
+                prompt = "Маршрут до ${route.destinationName}. ${spokenStep(firstStep)}"
                 _progress.value = RouteProgress(
                     isActive = true,
                     destinationName = route.destinationName,
@@ -72,7 +76,7 @@ class RouteEngine(
                         distanceToNextMeters = nextDist,
                         hasArrived = false
                     )
-                    promptToSpeak = nextStep.instruction
+                    promptToSpeak = spokenStep(nextStep)
                 } else {
                     val arrivedPrompt = "Вы прибыли: ${route.destinationName}"
                     activeRoute = null
@@ -117,7 +121,7 @@ class RouteEngine(
                     distanceToNextMeters = nextStep.distanceMeters,
                     hasArrived = false
                 )
-                promptToSpeak = nextStep.instruction
+                promptToSpeak = spokenStep(nextStep)
             } else {
                 val arrivedPrompt = "Вы прибыли: ${route.destinationName}"
                 activeRoute = null
@@ -145,7 +149,8 @@ class RouteEngine(
             if ((!current.isActive && !current.hasArrived) || current.currentInstruction.isBlank()) {
                 null
             } else {
-                current.currentInstruction
+                activeRoute?.steps?.getOrNull(current.currentStepIndex)?.let(::spokenStep)
+                    ?: current.currentInstruction
             }
         } ?: return false
 

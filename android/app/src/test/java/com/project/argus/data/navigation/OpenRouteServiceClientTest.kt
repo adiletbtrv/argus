@@ -68,6 +68,8 @@ class OpenRouteServiceClientTest {
                             "duration": 79.0,
                             "type": 11,
                             "instruction": "Двигайтесь на восток по проспекту Чуй",
+                            "name": "Чүй",
+                            "maneuver": { "bearing_after": 90 },
                             "way_points": [0, 1]
                           },
                           {
@@ -99,6 +101,8 @@ class OpenRouteServiceClientTest {
         assertEquals("Дубовый парк", route!!.destinationName)
         assertEquals(205.4, route.totalDistanceMeters, 0.01)
         assertEquals(3, route.steps.size)
+        assertTrue(route.steps.first().kyrgyzInstruction!!.startsWith("Чыгыш тарапка жүрүңүз. Чүй"))
+        assertEquals("Көздөгөн жерге келдиңиз", route.steps.last().kyrgyzInstruction)
 
         assertEquals("Двигайтесь на восток по проспекту Чуй", route.steps[0].instruction)
         assertEquals(42.8756, route.steps[0].targetPoint.latitude, 1e-6)
