@@ -34,6 +34,17 @@ class EyesFreeScreenTest {
     val compose = createComposeRule()
 
     @Test
+    fun previewCanOpenAndCloseWithoutLocationOrCamera() {
+        compose.setContent { TestScreen(MainUiState()) }
+        compose.onNodeWithText("Обзор маршрута").performClick()
+        compose.onNodeWithText("Откуда").assertExists()
+        compose.onNodeWithText("Куда").assertExists()
+        compose.onNodeWithText("Построить").assertIsNotEnabled()
+        compose.onNodeWithText("Закрыть").performClick()
+        compose.onNodeWithText("Маршрут голосом").assertExists()
+    }
+
+    @Test
     fun criticalReadingAndBothActionsAreReachableWithLargeText() {
         var voiceClicks = 0
         var sceneClicks = 0

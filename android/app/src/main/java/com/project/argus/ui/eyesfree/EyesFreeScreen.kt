@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.project.argus.R
 import com.project.argus.domain.bluetooth.BluetoothConnectionStatus
+import com.project.argus.domain.navigation.PreviewWalkingRoute
 import com.project.argus.domain.model.CaneDirection
 import com.project.argus.domain.navigation.RouteProgress
 import com.project.argus.ui.main.MainUiState
@@ -80,6 +81,9 @@ fun EyesFreeScreen(
     showManualAddressDialog: Boolean = false,
     onDismissManualAddressDialog: () -> Unit = {},
     cameraNeedsSettings: Boolean = false,
+    previewRoute: PreviewWalkingRoute = PreviewWalkingRoute(null),
+    onReadPreview: (String) -> Unit = {},
+    onRepeatInstruction: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showMockSheet by rememberSaveable { mutableStateOf(false) }
@@ -87,6 +91,32 @@ fun EyesFreeScreen(
     val type = MaterialTheme.typography
     val progress = uiState.routeProgress
     val listening = uiState.isListeningVoice
+    var showPreview by rememberSaveable { mutableStateOf(false) }
+    if (showPreview) {
+        RoutePreviewDialog(previewRoute, onReadPreview, !progress.isActive) { showPreview = false }
+    }
+
+    @Composable
+    fun ScreenHeader() {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                "Argus",
+                color = colors.onBackground,
+                style = type.headlineMedium,
+                modifier = Modifier.semantics { heading() }
+            )
+            if (progress.isActive) {
+                TextButton(onClick = onRepeatInstruction) { Text("Повторить шаг") }
+            } else {
+                TextButton(onClick = { showPreview = true }) { Text("Обзор маршрута") }
+            }
+        }
+    }
+
     val indoorDemoAction = if (uiState.isIndoorDemoActive) "Следующий шаг демо" else "Демо-маршрут"
 
     val routeDetail = when {
@@ -176,12 +206,7 @@ fun EyesFreeScreen(
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
-                            "Argus",
-                            color = colors.onBackground,
-                            style = type.headlineMedium,
-                            modifier = Modifier.semantics { heading() }
-                        )
+                        ScreenHeader()
                         CaneTelemetryPanel(uiState = uiState, stackMeta = layout.stackTelemetryMeta)
                         if (progress.isActive) {
                             StopRouteButton(onStopRouteClick = onStopRouteClick)
@@ -216,12 +241,7 @@ fun EyesFreeScreen(
                         .padding(horizontal = layout.horizontalPaddingDp.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Text(
-                        "Argus",
-                        color = colors.onBackground,
-                        style = type.headlineMedium,
-                        modifier = Modifier.semantics { heading() }
-                    )
+                    ScreenHeader()
                     CaneTelemetryPanel(uiState = uiState, stackMeta = layout.stackTelemetryMeta)
                     Row(
                         modifier = Modifier
@@ -255,12 +275,7 @@ fun EyesFreeScreen(
                         .padding(horizontal = layout.horizontalPaddingDp.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        "Argus",
-                        color = colors.onBackground,
-                        style = type.headlineMedium,
-                        modifier = Modifier.semantics { heading() }
-                    )
+                    ScreenHeader()
                     CaneTelemetryPanel(uiState = uiState, stackMeta = layout.stackTelemetryMeta)
                     VoiceRouteAction()
                     DescribeSceneAction()
@@ -511,17 +526,27 @@ private fun EyesFreeAction(
         shape = MaterialTheme.shapes.large,
         color = container,
         contentColor = foreground,
-        border = BorderStroke(2.dp, outline)
+        border = BorderStroke(1.dp, outline)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(24.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = foreground.copy(alpha = 0.10f),
+                contentColor = foreground
+            ) {
+                Icon(
+                    painterResource(icon),
+                    contentDescription = null,
+                    modifier = Modifier.padding(10.dp).size(28.dp)
+                )
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (status != null) Text(status, style = type.labelLarge)
                 Text(title, style = type.titleLarge)
-                if (status != null) Text(status, style = type.titleMedium)
                 Text(detail, style = type.bodyLarge)
             }
         }

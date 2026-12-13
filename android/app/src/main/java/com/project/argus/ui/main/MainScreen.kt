@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import com.project.argus.domain.navigation.PreviewWalkingRoute
 import com.project.argus.domain.model.CaneDirection
 import com.project.argus.domain.model.VisionFrameResult
 import com.project.argus.domain.navigation.GeoPoint
@@ -48,6 +49,9 @@ fun MainScreen(
     onToggleMockCane: (Boolean) -> Unit = {},
     onMockDistanceChanged: (Int) -> Unit = {},
     onMockDirectionChanged: (CaneDirection) -> Unit = {},
+    previewRoute: PreviewWalkingRoute = PreviewWalkingRoute(null),
+    onReadPreview: (String) -> Unit = {},
+    onRepeatInstruction: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -164,6 +168,9 @@ fun MainScreen(
             },
             onManualDestinationSubmit = onVoiceDestinationRecognized,
             onStopRouteClick = onStopRouteClicked,
+            previewRoute = previewRoute,
+            onReadPreview = onReadPreview,
+            onRepeatInstruction = onRepeatInstruction,
             onDescribeAheadClick = {
                 if (isGranted(Manifest.permission.CAMERA)) {
                     if (!uiState.hasCameraPermission) {

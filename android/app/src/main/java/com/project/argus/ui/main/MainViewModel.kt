@@ -19,6 +19,7 @@ import com.project.argus.domain.model.VisionFrameResult
 import com.project.argus.domain.navigation.GeoPoint
 import com.project.argus.domain.navigation.IndoorDemoController
 import com.project.argus.domain.navigation.RouteEngine
+import com.project.argus.domain.navigation.PreviewWalkingRoute
 import com.project.argus.domain.navigation.RouteProvider
 import com.project.argus.domain.tts.SpeechOutput
 import com.project.argus.domain.usecase.DescribeSceneUseCase
@@ -246,6 +247,18 @@ class MainViewModel(
             indoorDemoController.startDemo()
         } else {
             indoorDemoController.nextStep()
+        }
+    }
+
+    val previewRoute = PreviewWalkingRoute(routeProvider)
+
+    fun repeatInstruction() {
+        routeEngine.repeatCurrentInstruction()
+    }
+
+    fun readPreview(instruction: String) {
+        if (!_uiState.value.routeProgress.isActive) {
+            audioPriorityRouter.route("Обзор. $instruction", AudioPriority.P2_NAVIGATION)
         }
     }
 
