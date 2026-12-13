@@ -25,14 +25,17 @@ data class CaneTelemetry(
     companion object {
         const val CRITICAL_DISTANCE_THRESHOLD_CM = 35
 
-        private val TELEMETRY_REGEX = Regex("""DIST:(-?\d+),DIR:(\w+)""")
+        private val TELEMETRY_REGEX = Regex(
+            """DIST:(-?\d+),DIR:(CENTER|LEFT|RIGHT)""",
+            RegexOption.IGNORE_CASE
+        )
 
         /**
          * Parses telemetry line in format "DIST:<cm>,DIR:<DIR>".
          * Returns CaneTelemetry if parsed successfully, null otherwise.
          */
         fun parse(line: String): CaneTelemetry? {
-            val match = TELEMETRY_REGEX.find(line.trim()) ?: return null
+            val match = TELEMETRY_REGEX.matchEntire(line.trim()) ?: return null
             val dist = match.groupValues[1].toIntOrNull() ?: return null
             val dir = CaneDirection.fromRaw(match.groupValues[2])
             return CaneTelemetry(

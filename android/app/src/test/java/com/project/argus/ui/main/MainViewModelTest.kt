@@ -501,6 +501,12 @@ class MainViewModelTest {
         assertTrue(navVm.uiState.value.isListeningVoice)
 
         navVm.onVoiceDestinationRecognized("ЦУМ")
+        assertFalse(navVm.uiState.value.routeProgress.isActive)
+        assertFalse(navVm.uiState.value.isIndoorDemoActive)
+        assertTrue(navVm.uiState.value.statusBanner.startsWith("Геопозиция недоступна"))
+
+        navVm.onLocationUpdated(GeoPoint(42.8812, 74.6123))
+        navVm.onVoiceDestinationRecognized("ЦУМ")
         assertFalse(navVm.uiState.value.isListeningVoice)
         assertTrue(navVm.uiState.value.routeProgress.isActive)
         assertEquals("ЦУМ", navVm.uiState.value.routeProgress.destinationName)
@@ -508,7 +514,7 @@ class MainViewModelTest {
     }
 
     @Test
-    fun `onVoiceDestinationRecognized falls back to Bishkek indoor demo when offline or unconfigured`() = runTest {
+    fun `onVoiceDestinationRecognized reports lookup failure and leaves offline demo available on request`() = runTest {
         val failingProvider = object : RouteProvider {
             override suspend fun geocodeDestination(query: String, focus: GeoPoint): Result<GeoPoint> {
                 return Result.failure(IllegalStateException("ORS API key is not configured"))
@@ -533,16 +539,21 @@ class MainViewModelTest {
             defaultDispatcher = testDispatcher
         )
 
+        offlineVm.onLocationUpdated(GeoPoint(42.8812, 74.6123))
         offlineVm.onVoiceDestinationRecognized("Филармония")
 
+        assertFalse(offlineVm.uiState.value.isIndoorDemoActive)
+        assertFalse(offlineVm.uiState.value.routeProgress.isActive)
+        assertEquals(
+            "Не удалось найти адрес. Можно включить демо-маршрут",
+            offlineVm.uiState.value.statusBanner
+        )
+        assertEquals(offlineVm.uiState.value.statusBanner to false, fakeSpeechOutput.spokenMessages.last())
+
+        offlineVm.onIndoorDemoButtonClicked()
         assertTrue(offlineVm.uiState.value.isIndoorDemoActive)
         assertTrue(offlineVm.uiState.value.routeProgress.isActive)
         assertEquals("Дубовый парк", offlineVm.uiState.value.routeProgress.destinationName)
-        assertTrue(
-            fakeSpeechOutput.spokenMessages.any {
-                it.first == "Нет сети, запускаю демо-маршрут по Бишкеку" && !it.second
-            }
-        )
     }
 
     @Test
@@ -800,6 +811,7 @@ class MainViewModelTest {
         assertEquals("Пункт назначения не распознан" to false, fakeSpeechOutput.spokenMessages.last())
 
         // Valid manual destination -> trims query, activates route, stop clears banner and route
+        flowVm.onLocationUpdated(GeoPoint(42.8812, 74.6123))
         flowVm.onVoiceDestinationRecognized("  Дубовый парк  ")
         advanceUntilIdle()
         assertTrue(flowVm.uiState.value.routeProgress.isActive)

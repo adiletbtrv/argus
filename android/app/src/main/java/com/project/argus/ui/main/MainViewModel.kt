@@ -27,6 +27,7 @@ import com.project.argus.domain.usecase.EvaluateSensorFusionUseCase
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -57,7 +58,7 @@ class MainViewModel(
 
     private var initialReadySpoken = false
     private var voiceRouteJob: Job? = null
-    private var latestLocation: GeoPoint = RouteProvider.BISHKEK_CENTER
+    private var latestLocation: GeoPoint? = null
 
     init {
         // Real Bluetooth cane telemetry stream
@@ -230,6 +231,7 @@ class MainViewModel(
 
     fun onIndoorDemoButtonClicked() {
         if (!indoorDemoController.isDemoRunning.value) {
+            voiceRouteJob?.cancel()
             _uiState.update { it.copy(statusBanner = "Демо-маршрут по Бишкеку") }
             indoorDemoController.startDemo()
         } else {
@@ -262,7 +264,9 @@ class MainViewModel(
 
     fun onLocationUpdated(point: GeoPoint) {
         latestLocation = point
-        routeEngine.updateLocation(point)
+        if (!indoorDemoController.isDemoRunning.value) {
+            routeEngine.updateLocation(point)
+        }
     }
 
     fun onVoiceDestinationRecognized(
@@ -281,19 +285,24 @@ class MainViewModel(
             return
         }
 
-        val origin = currentLocation ?: latestLocation
         voiceRouteJob?.cancel()
+        val origin = currentLocation ?: latestLocation
+        val provider = routeProvider
+        if (origin == null) {
+            reportRouteUnavailable("Геопозиция недоступна. Можно включить демо-маршрут")
+            return
+        }
+        if (provider == null) {
+            reportRouteUnavailable("Навигация недоступна. Можно включить демо-маршрут")
+            return
+        }
+
         voiceRouteJob = viewModelScope.launch(defaultDispatcher) {
             _uiState.update { it.copy(statusBanner = "Поиск маршрута: $cleanQuery") }
-            val provider = routeProvider
-            if (provider == null) {
-                activateOfflineDemoFallback()
-                return@launch
-            }
-
             val destination = provider.geocodeDestination(cleanQuery, focus = origin).getOrNull()
+            ensureActive()
             if (destination == null) {
-                activateOfflineDemoFallback()
+                reportRouteUnavailable("Не удалось найти адрес. Можно включить демо-маршрут")
                 return@launch
             }
 
@@ -303,8 +312,9 @@ class MainViewModel(
                 destinationName = cleanQuery
             ).getOrNull()
 
+            ensureActive()
             if (route == null) {
-                activateOfflineDemoFallback()
+                reportRouteUnavailable("Не удалось построить маршрут. Можно включить демо-маршрут")
                 return@launch
             }
 
@@ -314,10 +324,9 @@ class MainViewModel(
         }
     }
 
-    private fun activateOfflineDemoFallback() {
-        _uiState.update { it.copy(statusBanner = "Демо-маршрут по Бишкеку") }
-        audioPriorityRouter.route("Нет сети, запускаю демо-маршрут по Бишкеку", AudioPriority.P2_NAVIGATION)
-        indoorDemoController.startDemo()
+    private fun reportRouteUnavailable(message: String) {
+        _uiState.update { it.copy(statusBanner = message) }
+        audioPriorityRouter.route(message, AudioPriority.P2_NAVIGATION)
     }
 
     fun onDescribeAheadRequested(nowMs: Long = System.currentTimeMillis()) {
