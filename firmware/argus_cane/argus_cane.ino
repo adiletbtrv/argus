@@ -1,21 +1,15 @@
 // основная прошивка умной трости Argus
-// датчик положения MPU6050 (0x68), дешифратор 74HC138
+// MPU6050 (0x68) and direct left/right LEDs.
 // ультразвуковой датчик расстояния RCWL-9610A (HC-SR04)
 // виброотклик (PWM D9) и односторонняя Bluetooth телеметрия HC-05 (TX D11)
 
 #include <Wire.h>
 #include <SoftwareSerial.h>
 #include <MPU6050_light.h>
-#include "../direction_logic/direction_logic.h"
+#include "direction_logic.h"
 
-#if defined(ARDUINO) && !defined(ARGUS_SEPARATE_COMPILATION)
-#include "../direction_logic/direction_logic.cpp"
-#endif
-
-// пины управления 74HC138
-const int PIN_A = 2; // адресный вход A (бит 0)
-const int PIN_B = 3; // адресный вход B (бит 1)
-const int PIN_C = 4; // адресный вход C (бит 2, зафиксирован в LOW для Y0..Y3)
+const int PIN_LED_LEFT = 2;
+const int PIN_LED_RIGHT = 3;
 
 // пины ультразвукового датчика расстояния RCWL-9610A (HC-SR04)
 const int PIN_TRIG = 5; // сигнал запуска измерения (Trig)
@@ -43,6 +37,7 @@ SoftwareSerial btSerial(BT_RX_PIN, BT_TX_PIN);
 MPU6050 mpu(Wire);
 DirectionClassifier classifier;
 Direction lastReportedDir = Direction::CENTER;
+bool imuReady = false;
 float rollOffset = 0.0f; // программное смещение нуля по крену
 
 unsigned long lastDistanceCheckMs = 0;
@@ -85,12 +80,10 @@ long readDistanceCm() {
   digitalWrite(PIN_TRIG, LOW);
 
   // таймаут 12000 мкс (~2 м): не задерживает цикл опроса IMU и автоматов вибрации дольше 12 мс
-  unsigned long duration = pulseIn(PIN_ECHO, HIGH, 12000);
-  if (duration == 0) {
-    return -1; // препятствие вне зоны обнаружения (> 2 м)
-  }
-  long distCm = duration / 58;
-  return (distCm < 1) ? 1 : distCm; // защита от ложного 0 при касании датчика (< 1 см)
+  const unsigned long duration = pulseIn(PIN_ECHO, HIGH, 12000);
+  constexpr unsigned long ECHO_US_PER_CM = 58;
+  // A timeout or a pulse shorter than one reportable centimeter has no valid distance.
+  return duration < ECHO_US_PER_CM ? -1 : static_cast<long>(duration / ECHO_US_PER_CM);
 }
 
 const char* getDirectionString(Direction dir) {
@@ -111,25 +104,8 @@ void sendTelemetry(long distCm, Direction dir) {
 }
 
 void applyDirectionOutputs(Direction dir) {
-  switch (dir) {
-    case Direction::CENTER:
-      // код 00 (CBA = 000) -> активен выход Y0 (светодиоды выключены)
-      digitalWrite(PIN_A, LOW);
-      digitalWrite(PIN_B, LOW);
-      break;
-
-    case Direction::LEFT:
-      // код 01 (CBA = 001) -> активен выход Y1 (включает левый светодиод)
-      digitalWrite(PIN_A, HIGH);
-      digitalWrite(PIN_B, LOW);
-      break;
-
-    case Direction::RIGHT:
-      // код 10 (CBA = 010) -> активен выход Y2 (включает правый светодиод)
-      digitalWrite(PIN_A, LOW);
-      digitalWrite(PIN_B, HIGH);
-      break;
-  }
+  digitalWrite(PIN_LED_LEFT, dir == Direction::LEFT ? HIGH : LOW);
+  digitalWrite(PIN_LED_RIGHT, dir == Direction::RIGHT ? HIGH : LOW);
 }
 
 void updateChargingVibro(unsigned long now) {
@@ -194,14 +170,9 @@ void setup() {
   Wire.begin();
   Wire.setWireTimeout(3000, true); // аппаратный сброс шины I2C при удержании SDA/SCL дольше 3000 мкс (3 мс)
 
-  // настройка выходов 74HC138
-  pinMode(PIN_A, OUTPUT);
-  pinMode(PIN_B, OUTPUT);
-  pinMode(PIN_C, OUTPUT);
-
-  digitalWrite(PIN_A, LOW);
-  digitalWrite(PIN_B, LOW);
-  digitalWrite(PIN_C, LOW);
+  pinMode(PIN_LED_LEFT, OUTPUT);
+  pinMode(PIN_LED_RIGHT, OUTPUT);
+  applyDirectionOutputs(Direction::CENTER);
 
   // настройка ультразвукового датчика расстояния
   pinMode(PIN_TRIG, OUTPUT);
@@ -217,46 +188,43 @@ void setup() {
 
   Serial.println(F("Argus Smart Cane: инициализация..."));
 
-  byte status = mpu.begin();
-  if (status != 0) {
-    Serial.print(F("[ERROR] MPU6050 ошибка: "));
+  const byte status = mpu.begin();
+  imuReady = status == 0;
+  if (!imuReady) {
+    Serial.print(F("[WARN] MPU6050 unavailable; direction disabled: "));
     Serial.println(status);
-    while (true) {
-      delay(1000);
+  } else {
+    // Keep the cane upright and still for startup calibration.
+    Serial.println(F("Calibrating MPU6050..."));
+    mpu.calcOffsets();
+    float rollSum = 0;
+    for (int i = 0; i < 20; i++) {
+      mpu.update();
+      rollSum += mpu.getAngleX();
+      delay(5);
     }
+    rollOffset = rollSum / 20.0f;
   }
-
-  // при калибровке трость должна стоять вертикально и неподвижно
-  Serial.println(F("Калибровка гироскопа и акселерометра MPU6050..."));
-  mpu.calcOffsets();
-
-  // усреднение первых 20 отсчетов крена для нулевой точки
-  float rollSum = 0;
-  for (int i = 0; i < 20; i++) {
-    mpu.update();
-    rollSum += mpu.getAngleX();
-    delay(5);
-  }
-  rollOffset = rollSum / 20.0f;
 
   Serial.println(F("Готово к работе."));
 }
 
 void loop() {
-  // опрос датчика положения и классификация направления поворота
-  mpu.update();
-  float roll = mpu.getAngleX() - rollOffset;
-  Direction currentDir = classifier.classify(roll, millis());
+  if (imuReady) {
+    mpu.update();
+    const float roll = mpu.getAngleX() - rollOffset;
+    const Direction currentDir = classifier.classify(roll, millis());
 
-  if (currentDir != lastReportedDir) {
-    lastReportedDir = currentDir;
-    applyDirectionOutputs(currentDir);
+    if (currentDir != lastReportedDir) {
+      lastReportedDir = currentDir;
+      applyDirectionOutputs(currentDir);
 
-    Serial.print(F("[DIR] "));
-    Serial.print(getDirectionString(currentDir));
-    Serial.print(F(" | Крен: "));
-    Serial.print(roll, 2);
-    Serial.println(F(" deg"));
+      Serial.print(F("[DIR] "));
+      Serial.print(getDirectionString(currentDir));
+      Serial.print(F(" | Roll: "));
+      Serial.print(roll, 2);
+      Serial.println(F(" deg"));
+    }
   }
 
   // опрос RCWL-9610A и пересчет интервала виброотклика
@@ -275,7 +243,7 @@ void loop() {
   // периодическая отправка телеметрии каждые 180 мс
   if (now - lastTelemetryMs >= TELEMETRY_INTERVAL_MS) {
     lastTelemetryMs = now;
-    sendTelemetry(currentDist, currentDir);
+    sendTelemetry(currentDist, lastReportedDir);
   }
 
   // детекция переднего фронта подключения зарядки с симметричным гистерезисом (3 замера с шагом >= 20 мс)

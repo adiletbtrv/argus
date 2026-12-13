@@ -227,7 +227,7 @@ argus/
 | Контур проверки | CI Job / Механизм | Объем и критерий прохождения | Команда локального запуска |
 |:---|:---|:---|:---|
 | **Android Unit + androidTest + APK** | `build-and-test` | **163/163** JVM-тестов (22 набора), компиляция `androidTest`, сборка `app-debug.apk` | `cd android && ./gradlew testDebugUnitTest compileDebugAndroidTestKotlin assembleDebug` |
-| **Firmware C++ Direction Logic** | `firmware-tests` | **5/5** модульных C++17 тестов без единого предупреждения (`-Wall -Wextra -Werror`) | `g++ -std=c++17 -Wall -Wextra -Werror firmware/direction_logic/test_direction_logic.cpp firmware/direction_logic/direction_logic.cpp -o test_runner && ./test_runner` |
+| **Firmware C++ Direction Logic** | `firmware-tests` | **5/5** модульных C++17 тестов без единого предупреждения (`-Wall -Wextra -Werror`) | `g++ -std=c++17 -Wall -Wextra -Werror firmware/direction_logic/test_direction_logic.cpp firmware/argus_cane/direction_logic.cpp -o test_runner && ./test_runner` |
 | **Стандарты и контракты репозитория** | `repo-standards` | **16/16** `unittest` + аудит всех файлов: UTF-8, типографика, односторонний Bluetooth, чистота `domain/` | `python3 -m unittest discover -s scripts -p "test_*.py" -v && python3 scripts/check_repo_standards.py` |
 | **Метаданные и ревью Pull Request** | `pr-metadata` + `CODEOWNERS` | Авторазметка лейблов (`app`, `firmware`, `hardware`, `docs`), автора, вехи `"Финал"` и ревьюеров по путям | Срабатывает автоматически на событиях `pull_request` (`opened`, `synchronize`, `reopened`) |
 
