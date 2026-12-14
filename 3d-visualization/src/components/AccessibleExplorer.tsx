@@ -115,16 +115,16 @@ export function AccessibleExplorer({
           <label className="flex min-h-11 items-center gap-3">
             <input className="h-5 w-5 accent-slate-900" type="checkbox" checked={charging}
               onChange={(event) => onChangeSensors({ chargingAdc: event.target.checked ? 1023 : 0 })} />
-            Кабель зарядки подключен
+            Имитировать зарядку A1 (на стенде отключена)
           </label>
         </fieldset>
         <fieldset className="mt-4">
           <legend className="mb-2 font-bold">Примеры расстояния</legend>
           <div className="flex flex-wrap gap-2">
-            {[50, 55, 105].map((value) => (
+            {[70, 55, 45, 50, 105].map((value) => (
               <button key={value} type="button" aria-pressed={!noEcho && distance === value}
                 className="min-h-11 rounded-md border border-slate-500 bg-white px-3 font-semibold aria-pressed:bg-slate-900 aria-pressed:text-white"
-                onClick={() => onChangeSensors({ distanceCm: value })}>
+                onClick={() => onChangeSensors({ distanceCm: value, chargingAdc: 0 })}>
                 {value} см
               </button>
             ))}

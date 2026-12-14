@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { CaneSimulator, formatTelemetryPacket, sonarPauseMs } from './telemetry';
 
 for (const [distance, motor, p1] of [
+  [70, false, false], [55, false, true], [45, true, true],
   [49, true, true], [50, true, true], [51, false, true],
   [59, false, true], [60, false, false], [-1, false, false],
 ] as const) {
@@ -14,7 +15,10 @@ for (const [distance, motor, p1] of [
     assert.equal(sim.advance(179).packet, null);
     assert.equal(sim.advance(180).packet, `DIST:${distance},DIR:CENTER`);
     assert.equal(sim.snapshot().phoneP1, p1);
-    assert.equal(sim.advance(400).d9, motor);
+    // At 45 cm the first 40 ms pulse ends exactly at 400 ms.
+    const start = motor ? 40 + (distance - 5) * 8 : 400;
+    assert.equal(sim.advance(start).d9, motor);
+    assert.equal(sim.advance(start + 40).d9, false);
   });
 }
 

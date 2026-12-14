@@ -19,7 +19,7 @@ export default function App() {
   const [viewMode, setViewMode] = useState<ViewMode>('assembled');
   const [selectedId, setSelectedId] = useState<ComponentId | null>(null);
   const [workingGrip, setWorkingGrip] = useState(false);
-  const [simulatorOpen, setSimulatorOpen] = useState(false);
+  const [simulatorOpen, setSimulatorOpen] = useState(() => location.protocol === 'file:' || new URLSearchParams(location.search).has('demo'));
   const [simulation, updateSensors, controls] = useCaneSimulation();
   const [desktopPanelOpen, setDesktopPanelOpen] = useState(true);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
@@ -87,11 +87,12 @@ export default function App() {
         ? 'mx-auto w-full max-w-3xl px-4 pt-6 sm:px-8'
         : 'pointer-events-none fixed top-4 left-4 z-30 max-w-[260px] sm:top-6 sm:left-6 sm:max-w-sm'}>
         <h1 className={accessible ? 'text-3xl font-bold' : 'text-base font-bold tracking-[0.06em] text-slate-900 sm:text-lg'}>
+          <img src="/argus.png" alt="" width="38" height="38" className="mr-2 inline-block" />
           ARGUS SMART CANE
         </h1>
         <p className={accessible ? 'mt-2 text-slate-800' : 'mt-1 text-xs leading-relaxed text-slate-500 sm:text-sm'}>
-          {accessible ? 'Устройство трости и работа датчиков в текстовом виде.'
-            : 'Модульная умная трость · около 1,20 м · открытая архитектура'}
+          {accessible ? 'Симуляция датчиков. Размеры в 3D взяты из ранних чертежей.'
+            : 'Симуляция  ·  Геометрия по ранним чертежам'}
         </p>
         <button
           type="button"
