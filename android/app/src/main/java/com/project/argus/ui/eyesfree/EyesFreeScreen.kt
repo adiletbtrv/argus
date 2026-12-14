@@ -3,6 +3,7 @@ package com.project.argus.ui.eyesfree
 import android.content.res.Configuration
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -356,12 +357,29 @@ private fun EyesFreeHeader(speechLanguageControl: @Composable () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            "Argus",
-            modifier = Modifier.weight(1f).semantics { heading() },
-            color = MaterialTheme.colorScheme.onBackground,
-            style = MaterialTheme.typography.headlineMedium
-        )
+        BoxWithConstraints(Modifier.weight(1f)) {
+            val showMark = maxWidth >= 144.dp && LocalDensity.current.fontScale < 1.5f
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (showMark) {
+                    Image(
+                        painter = painterResource(R.drawable.argus_mark),
+                        contentDescription = null,
+                        modifier = Modifier.size(40.dp)
+                            .background(Color(0xFFEFF8FF), MaterialTheme.shapes.small)
+                            .padding(6.dp)
+                    )
+                }
+                Text(
+                    "Argus",
+                    modifier = Modifier.semantics { heading() },
+                    color = MaterialTheme.colorScheme.onBackground,
+                    style = MaterialTheme.typography.headlineMedium
+                )
+            }
+        }
         speechLanguageControl()
     }
 }
