@@ -60,7 +60,7 @@ Android-приложение системы **Argus** объединяет од�
 
 ## Статус проекта
 
-Текущая стадия: готовность к финальной защите (**версия 1.0, versionCode 1**, **183 модульных JVM-теста в 24 наборах** + 8 инструментальных тестов).
+Текущая стадия: локальная сборка для стенда (**версия 1.0, versionCode 1**, **203 модульных JVM-теста в 30 наборовх** + 15 инструментальных тестов).
 
 | Функция | Реализация | Состояние |
 |:---|:---|:---:|
@@ -202,7 +202,7 @@ android/app/build/outputs/apk/debug/app-debug.apk
          ▼                          │                  ▼
   [ OpenRouteServiceClient ]        │      [ VisionAnalyzer -> DescribeSceneUseCase ]
   api.heigit.org/pelias + directions│                  │
-         │ (офлайн -> IndoorDemo)   │                  │
+         │ (демо по кнопке     )   │                  │
          ▼                          │                  │
   [ RouteEngine (Haversine < 15м) ] │                  │
          │ P2_NAVIGATION            │ P1_CRITICAL      │ P3_ON_DEMAND
@@ -283,7 +283,7 @@ android/
 │       │   ├── keepRules/
 │       │   │   └── rules.keep             # R8/ProGuard keep-правила для LiteRT и protobuf-lite
 │       │   └── res/                       # Векторные иконки, строковые ресурсы, цвета, темы
-│       ├── test/                          # 24 набора модульных JVM-тестов (183 теста, JUnit 4 + Coroutines Test)
+│       ├── test/                          # 30 наборов модульных JVM-тестов (203 теста, JUnit 4 + Coroutines Test)
 │       └── androidTest/                   # Инструментальные тесты Android (VisionIntegrationTest, EyesFreeScreenTest)
 ├── gradle/
 │   ├── libs.versions.toml                 # Version Catalog: централизованные зависимости
@@ -351,11 +351,11 @@ cd android
 ./gradlew connectedDebugAndroidTest
 ```
 
-### Состав тестового набора (183 модульных JVM-теста в 24 наборах + 8 инструментальных)
+### Состав тестового набора (203 модульных JVM-теста в 30 наборовх + 15 инструментальных)
 
 | Тестовый класс | Тип | Кол-во | Что верифицируется |
 |:---|:---:|:---:|:---|
-| **`MainViewModelTest`** | Unit (JVM) | 29 | Разрешения, живой GPS (`onLocationUpdated`), `MockCaneSource` P1 `< 60 см`, прерывание P2/P3 сигналом `49 см`, переходы Bluetooth, ручной маршрут, `IndoorDemoController`, онлайн HeiGIT ORS и явное офлайн-демо, `onOneShotFrameAnalyzed`, `onOneShotCaptureFailed` и 5-уровневый Sensor Fusion. |
+| **`MainViewModelTest`** | Unit (JVM) | 30 | Разрешения, живой GPS (`onLocationUpdated`), `MockCaneSource` P1 `< 60 см`, прерывание P2/P3 сигналом `49 см`, переходы Bluetooth, ручной маршрут, `IndoorDemoController`, онлайн HeiGIT ORS и явное офлайн-демо, `onOneShotFrameAnalyzed`, `onOneShotCaptureFailed` и 5-уровневый Sensor Fusion. |
 | **`VisionResultProcessorTest`** | Unit (JVM) | 18 | Курированный список 23 классов COCO, пороги `0.06/0.12/0.28` и `0.02/0.05/0.14`, сортировка угроз, мебельное подавление лестниц, `TemporalObjectTracker`, фильтрация теней и ложных животных на одежде. |
 | **`EvaluateHazardsUseCaseTest`** | Unit (JVM) | 17 | Иерархия приоритетов, фильтр лестниц (2 кадра подряд в 750 мс), прямое чтение `DetectedObstacle.dangerPriority`, понижение `dangerPriority == 1` до несрочного уровня 5, приоритет `person` выше `chair`. |
 | **`SpeechCooldownPolicyTest`** | Unit (JVM) | 11 | Потокобезопасные кулдауны TTS (`4000 мс` повтор, `2500 мс` общий, поключевые `1500 мс` в `recentUrgentPhrases` против `A->B->A` пинг-понга), откат часов и `reset()`. |
@@ -368,7 +368,7 @@ cd android
 | **`EvaluateSensorFusionUseCaseTest`** | Unit (JVM) | 6 | Приоритет 1 сонара (`< 35 см`), приоритет 2 бокового Sensor Fusion (`LEFT`/`RIGHT`), отсечение устаревшей телеметрии (`>= 1000 мс`). |
 | **`EyesFreeLayoutTest`** | Unit (JVM) | 5 | Адаптивные брейкпоинты `COMPACT_PORTRAIT`, `STANDARD_PORTRAIT`, `LANDSCAPE_TWO_PANE` и `TABLET_WIDE`, учет `fontScale >= 1.35` и минимальная высота главных кнопок `>= 112 dp`. |
 | **`SonarDisplayTest`** | Unit (JVM) | 5 | Нет пакета, нет эха, точные границы `49`/`50`/`59`/`60 см`, скрытие старого показания при потере Bluetooth, восстановление при переподключении и независимость Mock от демо-маршрута. |
-| **`RouteEngineTest`** | Unit (JVM) | 5 | Формула `Haversine`, запуск маршрута, переход к следующему шагу при `< 15 м`, озвучка финиша и остановка маршрута через `P2_NAVIGATION`. |
+| **`RouteEngineTest`** | Unit (JVM) | 6 | Формула `Haversine`, запуск маршрута, переход к следующему шагу при `< 15 м`, озвучка финиша и остановка маршрута через `P2_NAVIGATION`. |
 | **`BitmapAppearanceExtractorTest`** | Unit (JVM) | 5 | Pure-JVM 16x16 выборка яркости, дисперсии, градиента, цветности, отношения яркости к рамке и отсечение невалидных боксов. |
 | **`CaneTelemetryTest`** | Unit (JVM) | 6 | Парсинг протокола `DIST:<см>,DIR:<курс>`, порог `isCriticalDistance` (`1..34 см`), отсутствие валидного эха и отклонение поврежденных пакетов. |
 | **`CaneDistanceDisplayTest`** | Unit (JVM) | 5 | Граничные состояния карточки дистанции (`null`, `-1`, `0`, `1`, `34`, `35`, `50`, `51`, `120`), метка `"> 200 СМ"` и полные строки `contentDescription` для TalkBack. |
@@ -379,11 +379,21 @@ cd android
 | **`VisionBenchmarkMetricsTest`** | Unit (JVM) | 4 | Количественный бенчмарк скорости (`< 15 мс` извлечение, `< 10 мс` постобработка) и precision/recall/F1 симуляции для фильтров теней и одежды. |
 | **`BluetoothCaneClientTest`** | Unit (JVM) | 2 | Регистронезависимый отбор сопряженных устройств (`HC-05`, `HC-06`, `ARGUS`) и отсечение посторонней гарнитуры. |
 | **`ExampleUnitTest`** | Unit (JVM) | 1 | Базовая проверка окружения JUnit 4. |
-| **`VisionIntegrationTest`** | Instrumented | 4 | Инициализация `AndroidVoiceAlertService` и `VisionAnalyzer` с реальным `Context`, сквозная связка COCO + `DoorAhead`, компактный `sports ball` и подавление ложных ступеней на мебели. |
-| **`EyesFreeScreenTest`** | Instrumented | 3 | Семантика P1, активный маршрут и зоны касания при крупном шрифте, ландшафтная двухпанельная верстка `800x360 dp`, индикация микрофона, камеры и потери связи. |
+| **`KyrgyzSpeechTextTest`** | Unit (JVM) | 4 | Подготовка кыргызской речи. |
+| **`RussianSpeechTextTest`** | Unit (JVM) | 3 | Подготовка русской речи. |
+| **`VoiceStreamTest`** | Unit (JVM) | 3 | Аудиопоток. |
+| **`LiteRtDetectionDecoderTest`** | Unit (JVM) | 2 | Разбор результатов LiteRT. |
+| **`PreviewWalkingRouteTest`** | Unit (JVM) | 3 | Обзор пешего маршрута. |
+| **`VoiceRouteInputTest`** | Unit (JVM) | 3 | Голосовой ввод маршрута. |
+| **`EmbeddedVoiceTest`** | Instrumented | 1 | Встроенные голоса. |
+| **`VoiceDestinationReviewTest`** | Instrumented | 2 | Проверка места назначения. |
+| **`VisionIntegrationTest`** | Instrumented | 5 | Инициализация `AndroidVoiceAlertService` и `VisionAnalyzer` с реальным `Context`, сквозная связка COCO + `DoorAhead`, компактный `sports ball` и подавление ложных ступеней на мебели. |
+| **`EyesFreeScreenTest`** | Instrumented | 6 | Семантика P1, активный маршрут и зоны касания при крупном шрифте, ландшафтная двухпанельная верстка `800x360 dp`, индикация микрофона, камеры и потери связи. |
 | **`ExampleInstrumentedTest`** | Instrumented | 1 | Проверка `applicationContext` пакета `com.project.argus`. |
 
 ---
+
+В локальной сборке от 14.12.2026 инструментальные тесты скомпилированы. Для их запуска нужен телефон или эмулятор.
 
 ## Планы развития
 
