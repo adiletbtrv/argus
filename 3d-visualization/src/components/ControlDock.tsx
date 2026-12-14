@@ -54,16 +54,25 @@ export function ControlDock({
   onOpenMobileNodes,
 }: ControlDockProps) {
 
-  const pin = simulation.activeLed === 'left' ? 'D2' : simulation.activeLed === 'right' ? 'D3' : '—';
+  const pin = simulation.activeLed === 'left' ? 'D2' : simulation.activeLed === 'right' ? 'D3' : '-';
 
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-4 z-20 flex flex-col items-center gap-2.5 px-3 md:bottom-5">
       {simulatorOpen && (
         <section
           aria-label="Симулятор датчиков Argus"
-          className="pointer-events-auto w-full max-h-[calc(100dvh-5rem)] max-w-[460px] overflow-y-auto overscroll-contain rounded-2xl border border-slate-200/90 bg-white/95 px-4 py-3.5 shadow-[0_8px_28px_rgba(15,23,42,0.08)]"
+          className="pointer-events-auto w-full max-h-[calc(100dvh-5rem)] max-w-[460px] xl:self-start xl:ml-3 overflow-y-auto overscroll-contain rounded-2xl border border-slate-200/90 bg-white/95 px-4 py-3.5 shadow-[0_8px_28px_rgba(15,23,42,0.08)]"
         >
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:items-center">
+            <div className="flex gap-2 sm:col-span-2" role="group" aria-label="Примеры расстояний">
+              {[70, 55, 45].map(cm => (
+                <button key={cm} type="button" aria-pressed={!noEcho && distance === cm}
+                  className="min-h-12 flex-1 rounded-xl bg-slate-100 text-sm font-semibold text-slate-900 aria-pressed:bg-[#155e9d] aria-pressed:text-white"
+                  onClick={() => onChangeSensors({ distanceCm: cm, chargingAdc: 0 })}>
+                  {cm} см
+                </button>
+              ))}
+            </div>
             <div>
               <div className="flex items-baseline justify-between gap-2">
                 <label
@@ -96,7 +105,7 @@ export function ControlDock({
               />
               <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500">
                 <span className={simulation.phoneP1 ? 'font-medium text-red-600' : ''}>
-                  {simulation.phoneP1 ? 'P1: Стоп, препятствие' : 'P1 неактивен'}
+                  {simulation.phoneP1 ? 'P1: Стоп, препятствие' : 'Нет сигнала P1'}
                 </span>
                 <span className="font-mono tabular-nums">
                   D9: {simulation.d9 ? '255' : '0'}
@@ -155,10 +164,10 @@ export function ControlDock({
                 const checked = event.target.checked;
                 onChangeSensors({ chargingAdc: checked ? 1023 : 0 });
               }} />
-              Кабель зарядки (A1{simulation.charging ? ' подтверждён' : ''})
+              Тест A1 в модели (на стенде отключен{simulation.charging ? ' подтверждён' : ''})
             </label>
             <div className="text-[11px] text-slate-500">
-              <div>Исходящая телеметрия трости</div>
+              <div>Расчетный пакет Bluetooth</div>
               <span className="font-mono tabular-nums text-slate-700">{simulation.packet ?? 'Ожидание пакета'}</span>
             </div>
             <label className="flex items-center gap-2 text-xs text-slate-700 sm:col-span-2">
