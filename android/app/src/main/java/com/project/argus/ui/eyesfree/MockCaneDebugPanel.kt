@@ -71,6 +71,20 @@ fun MockCaneDebugPanel(
             Switch(checked = isMockCaneActive, onCheckedChange = null)
         }
 
+        Text(
+            stringResource(if (isMockCaneActive) R.string.ef_sim_active else R.string.ef_sim_off),
+            color = if (isMockCaneActive) colors.tertiary else colors.onSurfaceVariant,
+            style = type.bodyMedium
+        )
+        OutlinedButton(
+            onClick = onNextDemoStepClicked,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            shape = MaterialTheme.shapes.small
+        ) {
+            Text(demoActionLabel)
+        }
+        if (!isMockCaneActive) return@Column
+
         val critical = mockDistanceCm in 1 until AudioPriorityRouter.CRITICAL_SONAR_THRESHOLD_CM
         Column {
             Text(if (critical) stringResource(R.string.ef_obstacle) else stringResource(R.string.ef_sonar_distance), style = type.titleMedium)
@@ -94,14 +108,18 @@ fun MockCaneDebugPanel(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            for (distance in listOf(30, 55, 120)) {
+            for (distance in listOf(70, 55, 45, -1)) {
                 OutlinedButton(
                     onClick = { onDistanceChanged(distance) },
-                    modifier = Modifier.heightIn(min = 48.dp),
+                    modifier = Modifier.heightIn(min = 48.dp).semantics { selected = distance == mockDistanceCm },
+                    border = BorderStroke(
+                        if (distance == mockDistanceCm) 2.dp else 1.dp,
+                        if (distance == mockDistanceCm) colors.primary else colors.outline
+                    ),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     shape = MaterialTheme.shapes.small
                 ) {
-                    Text(stringResource(R.string.ef_centimeters, distance))
+                    Text(if (distance < 0) stringResource(R.string.ef_no_echo) else stringResource(R.string.ef_centimeters, distance))
                 }
             }
         }
@@ -130,14 +148,6 @@ fun MockCaneDebugPanel(
                     Text(label)
                 }
             }
-        }
-
-        OutlinedButton(
-            onClick = onNextDemoStepClicked,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            shape = MaterialTheme.shapes.small
-        ) {
-            Text(demoActionLabel)
         }
     }
 }

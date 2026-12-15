@@ -178,6 +178,8 @@ class MainViewModel(
 
     fun toggleMockCane(enabled: Boolean) {
         if (enabled) {
+            if (_uiState.value.isMockCaneActive) return
+            mockCaneSource.updateTelemetry(70, CaneDirection.CENTER)
             _uiState.update { it.copy(isMockCaneActive = true) }
             mockCaneSource.connect()
             val mockTel = mockCaneSource.telemetryFlow.value
@@ -190,9 +192,6 @@ class MainViewModel(
                     mockDistanceCm = mockTel?.distanceCm ?: current.mockDistanceCm,
                     mockDirection = mockTel?.direction ?: current.mockDirection
                 )
-            }
-            if (mockTel != null) {
-                audioPriorityRouter.routeSonarDistance(mockTel.distanceCm)
             }
         } else {
             mockCaneSource.disconnect()
@@ -209,9 +208,7 @@ class MainViewModel(
     }
 
     fun onMockDistanceChanged(distanceCm: Int) {
-        if (!_uiState.value.isMockCaneActive) {
-            toggleMockCane(true)
-        }
+        if (!_uiState.value.isMockCaneActive) return
         mockCaneSource.setDistanceCm(distanceCm)
         val latest = mockCaneSource.telemetryFlow.value
         if (latest != null) {
@@ -225,9 +222,7 @@ class MainViewModel(
     }
 
     fun onMockDirectionChanged(direction: CaneDirection) {
-        if (!_uiState.value.isMockCaneActive) {
-            toggleMockCane(true)
-        }
+        if (!_uiState.value.isMockCaneActive) return
         mockCaneSource.setDirection(direction)
         val latest = mockCaneSource.telemetryFlow.value
         if (latest != null) {

@@ -431,6 +431,35 @@ class MainViewModelTest {
     }
 
     @Test
+    fun `only explicit simulation replaces real telemetry and reopening clears the old warning`() = runTest {
+        fakeBluetoothClient._telemetryFlow.value = CaneTelemetry(distanceCm = 87, direction = CaneDirection.LEFT)
+        advanceUntilIdle()
+        viewModel.onMockDistanceChanged(45)
+        viewModel.onMockDirectionChanged(CaneDirection.RIGHT)
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.isMockCaneActive)
+        assertEquals(87, viewModel.uiState.value.caneDistanceCm)
+        assertEquals(CaneDirection.LEFT, viewModel.uiState.value.caneDirection)
+
+        viewModel.toggleMockCane(true)
+        advanceUntilIdle()
+        assertEquals(70, viewModel.uiState.value.caneDistanceCm)
+        viewModel.onIndoorDemoButtonClicked()
+        viewModel.onMockDistanceChanged(45)
+        advanceUntilIdle()
+        assertEquals("Стоп, препятствие 45 см" to true, fakeSpeechOutput.spokenMessages.last())
+        viewModel.toggleMockCane(false)
+        advanceUntilIdle()
+        assertEquals(87, viewModel.uiState.value.caneDistanceCm)
+        viewModel.toggleMockCane(true)
+        advanceUntilIdle()
+        assertEquals(70, viewModel.uiState.value.caneDistanceCm)
+        viewModel.onMockDistanceChanged(-1)
+        advanceUntilIdle()
+        assertEquals(SonarDisplay(SonarState.NO_ECHO), viewModel.uiState.value.sonarDisplay())
+    }
+
+    @Test
     fun `mockCaneSource below 60cm routes P1 urgent alert and updates uiState`() = runTest {
         viewModel.toggleMockCane(enabled = true)
         assertTrue(viewModel.uiState.value.isMockCaneActive)

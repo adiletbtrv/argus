@@ -51,7 +51,7 @@
     <string name="ef_preview_build">Построить</string>
     <string name="ef_preview_edit">Изменить адреса</string>
     <string name="ef_close">Закрыть</string>
-    <string name="ef_use_virtual_cane">Использовать Mock</string>
+    <string name="ef_use_virtual_cane">Включить симуляцию</string>
     <string name="ef_sonar_distance">Дистанция сонара</string>
     <string name="ef_virtual_cane_distance_desc">Дистанция виртуальной трости, в сантиметрах</string>
     <string name="ef_tilt">Наклон</string>
@@ -70,4 +70,6 @@
     <string name="ef_demo_status">Демо-маршрут по Бишкеку</string>
     <string name="ef_search_status">Поиск маршрута: %1$s</string>
     <string name="ef_ready_status">Маршрут: %1$s</string>
+    <string name="ef_sim_active">Симуляция включена. Данные с трости не используются.</string>
+    <string name="ef_sim_off">Включите симуляцию для проверки без трости. Для показа с датчиком оставьте ее выключенной.</string>
 </resources>

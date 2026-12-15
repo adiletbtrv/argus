@@ -70,4 +70,6 @@
     <string name="ef_demo_status">Бишкек боюнча демо багыт</string>
     <string name="ef_search_status">Багыт изделүүдө: %1$s</string>
     <string name="ef_ready_status">Багыт: %1$s</string>
+    <string name="ef_sim_active">Симуляция күйгүзүлдү. Таяктын маалыматы колдонулбайт.</string>
+    <string name="ef_sim_off">Таяксыз текшерүү үчүн симуляцияны күйгүзүңүз. Чыныгы датчик менен текшерүүдө өчүк калтырыңыз.</string>
 </resources>
