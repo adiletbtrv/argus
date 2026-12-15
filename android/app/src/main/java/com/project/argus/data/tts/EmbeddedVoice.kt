@@ -13,7 +13,12 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.ZipInputStream
 
 /** All JNI calls and AudioTrack ownership stay on one worker. Cancellation crosses threads. */
-internal class EmbeddedKyrgyzVoice(private val app: Context) {
+internal class EmbeddedVoice(private val app: Context, private val pack: Pack) {
+    enum class Pack(val directory: String, val archives: List<String>, val profiles: List<String>) {
+        RUSSIAN("speech-ru-2.10-4.1", listOf("russian", "anna"), listOf("Anna")),
+        KYRGYZ("speech-1.19-4.0", listOf("kyrgyz", "nazgul", "azamat"), listOf("Nazgul", "Azamat"))
+    }
+
     private val worker = Executors.newSingleThreadExecutor()
     private val generation = AtomicLong()
     private var engine: TTSEngine? = null
@@ -22,12 +27,12 @@ internal class EmbeddedKyrgyzVoice(private val app: Context) {
         worker.execute {
             val ready = runCatching {
                 if (engine == null) {
-                    val root = File(app.noBackupFilesDir, "speech-1.19-4.0")
-                    val paths = listOf("kyrgyz", "nazgul", "azamat").map { unpack(root, it) }
+                    val root = File(app.noBackupFilesDir, pack.directory)
+                    val paths = pack.archives.map { unpack(root, it) }
                     val core = TTSEngine("", root.absolutePath, paths, "") { _, _, _ -> }
-                    if (!core.voices.map { it.name }.containsAll(listOf("Nazgul", "Azamat"))) {
+                    if (!core.voices.map { it.name }.containsAll(pack.profiles)) {
                         core.shutdown()
-                        error("Missing Kyrgyz voice data")
+                        error("Missing $pack voice data")
                     }
                     engine = core
                 }

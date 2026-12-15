@@ -15,14 +15,26 @@ import java.util.Locale
 
 data class VoiceState(
     val checking: Boolean = true,
-    val russianReady: Boolean = false,
+    val annaReady: Boolean = false,
+    val androidReady: Boolean = false,
     val kyrgyzReady: Boolean = false,
     val kyrgyz: Boolean = false,
     val profile: String = "Nazgul",
     val speed: Float = 1f,
-    val russianVoices: List<String> = emptyList(),
-    val russianVoice: String? = null
-)
+    val androidVoices: List<String> = emptyList(),
+    val preferredRussian: String? = null
+) {
+    val russianReady get() = annaReady || androidReady
+    val russianVoices get() = (if (annaReady) listOf(ANNA) else emptyList()) + androidVoices
+    val russianVoice get() = preferredRussian?.takeIf { it in russianVoices } ?: russianVoices.firstOrNull()
+
+    // Queue the first phrase behind unpacking, including on phones without Android TTS.
+    val useAnna get() = russianVoice == ANNA || (checking && (preferredRussian == null || preferredRussian == ANNA || !androidReady))
+
+    companion object {
+        const val ANNA = "argus:ru:anna"
+    }
+}
 
 class AndroidVoiceAlertService(
     context: Context,
@@ -33,12 +45,14 @@ class AndroidVoiceAlertService(
     private val main = Handler(Looper.getMainLooper())
     private val current = MutableStateFlow(VoiceState(
         kyrgyz = prefersKyrgyz(app),
+        preferredRussian = prefs.getString("selectedRussianV2", null),
         profile = if (prefs.getString("profile", "") == "Azamat") "Azamat" else "Nazgul",
         speed = prefs.getFloat("speed", 1f)
     ))
     val state = current.asStateFlow()
     private var russian: TextToSpeech? = null
-    private val embedded = EmbeddedKyrgyzVoice(app)
+    private val embedded = EmbeddedVoice(app, EmbeddedVoice.Pack.KYRGYZ)
+    private val anna = EmbeddedVoice(app, EmbeddedVoice.Pack.RUSSIAN)
     private var pending: TextToSpeech? = null
     private var closed = false
     private var sequence = 0L
@@ -59,14 +73,20 @@ class AndroidVoiceAlertService(
 
     @Synchronized
     fun refresh() {
-        if (closed || pending != null) return
+        if (closed) return
         current.value = current.value.copy(checking = true)
-        embedded.prepare { ready ->
+        var remaining = 2
+        anna.prepare { ready ->
             synchronized(this) {
-                if (!closed) current.value = current.value.copy(checking = false, kyrgyzReady = ready)
+                if (!closed) current.value = current.value.copy(checking = --remaining > 0, annaReady = ready)
             }
         }
-        if (russian != null) return
+        embedded.prepare { ready ->
+            synchronized(this) {
+                if (!closed) current.value = current.value.copy(checking = --remaining > 0, kyrgyzReady = ready)
+            }
+        }
+        if (russian != null || pending != null) return
         lateinit var client: TextToSpeech
         client = TextToSpeech(app) { status ->
             main.post { initialized(client, status) }
@@ -78,7 +98,7 @@ class AndroidVoiceAlertService(
     private fun initialized(client: TextToSpeech, status: Int) {
         if (closed || pending !== client) return
         pending = null
-        val preferred = prefs.getString("russianVoice", null)
+        val preferred = current.value.preferredRussian
         val voices = runCatching {
             client.voices.orEmpty().filter {
                 it.locale.language == "ru" && !it.isNetworkConnectionRequired &&
@@ -99,8 +119,8 @@ class AndroidVoiceAlertService(
         client.setOnUtteranceProgressListener(listener)
         client.setSpeechRate(current.value.speed)
         russian = client
-        current.value = current.value.copy(russianReady = true,
-            russianVoices = voices.map { it.name }, russianVoice = client.voice?.name)
+        current.value = current.value.copy(androidReady = true,
+            androidVoices = (listOfNotNull(client.voice?.name) + voices.map { it.name }).distinct())
     }
 
     @Synchronized
@@ -126,12 +146,14 @@ class AndroidVoiceAlertService(
             prefs.edit().putString("profile", name).apply()
             current.value = current.value.copy(profile = name)
         } else {
-            val client = russian ?: return
             if (name !in current.value.russianVoices) return
-            val voice = client.voices.firstOrNull { it.name == name } ?: return
-            if (client.setVoice(voice) != TextToSpeech.SUCCESS) return
-            prefs.edit().putString("russianVoice", name).apply()
-            current.value = current.value.copy(russianVoice = name)
+            if (name != VoiceState.ANNA) {
+                val client = russian ?: return
+                val voice = client.voices.orEmpty().firstOrNull { it.name == name } ?: return
+                if (client.setVoice(voice) != TextToSpeech.SUCCESS) return
+            }
+            prefs.edit().putString("selectedRussianV2", name).apply()
+            current.value = current.value.copy(preferredRussian = name)
         }
     }
 
@@ -145,7 +167,8 @@ class AndroidVoiceAlertService(
         val trimmed = text.trim()
         val ky = current.value.kyrgyz
         if (closed) return
-        val useEmbedded = ky && (current.value.kyrgyzReady || current.value.checking)
+        val useKyrgyz = ky && (current.value.kyrgyzReady || current.value.checking)
+        val useEmbedded = useKyrgyz || current.value.useAnna
         if (!useEmbedded && russian == null) return
         if (trimmed.isEmpty() || !cooldownPolicy.shouldSpeak(
                 (if (ky) "ky:" else "ru:") + trimmed, urgent, speaking.isNotEmpty()
@@ -154,16 +177,28 @@ class AndroidVoiceAlertService(
         if (urgent) {
             russian?.stop()
             embedded.stop()
+            anna.stop()
             speaking.clear()
         }
         val id = "argus-${++sequence}"
         if (useEmbedded) {
             speaking.add(id)
-            embedded.speak(KyrgyzSpeechText.render(trimmed), current.value.profile, current.value.speed) { ok ->
+            val player = if (useKyrgyz) embedded else anna
+            val phrase = if (useKyrgyz) KyrgyzSpeechText.render(trimmed) else RussianSpeechText.normalize(trimmed)
+            val profile = if (useKyrgyz) current.value.profile else "Anna"
+            player.speak(phrase, profile, current.value.speed) { ok ->
                 synchronized(this) {
                     if (speaking.remove(id) && !ok && !closed) {
-                        current.value = current.value.copy(kyrgyzReady = false)
-                        if (urgent) speakRussian(trimmed, true, id)
+                        current.value = if (useKyrgyz) current.value.copy(kyrgyzReady = false)
+                            else current.value.copy(annaReady = false)
+                        if (useKyrgyz && urgent && current.value.annaReady) {
+                            speaking.add(id)
+                            anna.speak(RussianSpeechText.normalize(trimmed), "Anna", current.value.speed) {
+                                finished(id)
+                            }
+                        } else if (!useKyrgyz || urgent) {
+                            speakRussian(trimmed, urgent, id)
+                        }
                     }
                 }
             }
@@ -186,6 +221,7 @@ class AndroidVoiceAlertService(
     override fun stop() {
         russian?.stop()
         embedded.stop()
+        anna.stop()
         speaking.clear()
         cooldownPolicy.reset()
     }
@@ -197,6 +233,7 @@ class AndroidVoiceAlertService(
         listOfNotNull(russian, pending).forEach { it.shutdown() }
         russian = null
         embedded.shutdown()
+        anna.shutdown()
         pending = null
     }
 

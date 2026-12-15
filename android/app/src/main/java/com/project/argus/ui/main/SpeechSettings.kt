@@ -14,7 +14,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.project.argus.ArgusApplication
-import com.project.argus.domain.audio.AudioPriority
+import com.project.argus.data.tts.VoiceState
 
 @Composable
 internal fun SpeechSettings(app: ArgusApplication, recreate: () -> Unit) {
@@ -26,14 +26,15 @@ internal fun SpeechSettings(app: ArgusApplication, recreate: () -> Unit) {
     val ready = if (ky) state.kyrgyzReady else state.russianReady
     val language = if (ky) "Кыргызча" else "Русский"
     val unavailable = if (ky) "Үн жеткиликсиз" else "Нет голоса"
-    TextButton(
+    FilledTonalButton(
         onClick = { open = true; waiting = false; if (!ready && !state.checking) service.refresh() },
         modifier = Modifier.heightIn(min = 48.dp).semantics { stateDescription = language }
     ) {
         Text(when {
             !ready && !state.checking -> unavailable
-            ky -> "Үн"
-            else -> "Голос"
+            !ready -> if (ky) "Даярдалууда..." else "Подготовка..."
+            ky -> "Үн · KY"
+            else -> "Голос · RU"
         })
     }
     if (!open) return
@@ -44,7 +45,7 @@ internal fun SpeechSettings(app: ArgusApplication, recreate: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(if (ky) "Тил экранга, даректи айтууга жана үн менен багыт берүүгө колдонулат."
-                     else "Язык экрана, диктовки адреса и подсказок. Настройки TalkBack сохраняются.")
+                     else "Выберите язык и нажмите \"Прослушать\". Громкость регулируется кнопками телефона.")
                 Column(Modifier.selectableGroup()) {
                     for (choice in listOf(false, true)) {
                         VoiceOption(if (choice) "Кыргызча" else "Русский", choice == ky) {
@@ -59,8 +60,12 @@ internal fun SpeechSettings(app: ArgusApplication, recreate: () -> Unit) {
                     Text(if (ky) "Телефондогу үн" else "Офлайн-голос", style = MaterialTheme.typography.titleMedium)
                     val voices = if (ky) listOf("Nazgul", "Azamat") else state.russianVoices
                     Column(Modifier.selectableGroup()) {
-                        voices.forEachIndexed { i, name ->
-                            val label = if (!ky) "Голос ${i + 1}" else if (name == "Nazgul") "Назгүл" else "Азамат"
+                        voices.forEach { name ->
+                            val label = when {
+                                ky -> if (name == "Nazgul") "Назгүл" else "Азамат"
+                                name == VoiceState.ANNA -> "Анна · встроенный голос"
+                                else -> "Android · голос ${state.androidVoices.indexOf(name) + 1}"
+                            }
                             VoiceOption(label, name == (if (ky) state.profile else state.russianVoice)) {
                                 service.setVoice(name)
                                 waiting = false
@@ -79,7 +84,7 @@ internal fun SpeechSettings(app: ArgusApplication, recreate: () -> Unit) {
                     Text(if (ky) "Үн даярдалууда" else "Подготовка голоса")
                 } else {
                     Text(if (ky) "Кыргызча үн иштеген жок. Телефондун эс тутумун текшериңиз."
-                        else "Проверьте русский офлайн-голос в настройках Android.")
+                        else "Не удалось запустить голос. Проверьте свободное место и повторите попытку.")
                     TextButton(onClick = service::refresh) { Text(if (ky) "Кайра текшерүү" else "Проверить снова") }
                 }
                 if (waiting) Text(if (ky) "Үн бүтмөйүнчө күтүңүз" else "Дождитесь окончания подсказки",
@@ -89,9 +94,8 @@ internal fun SpeechSettings(app: ArgusApplication, recreate: () -> Unit) {
         confirmButton = { TextButton(onClick = { open = false }) { Text(if (ky) "Даяр" else "Готово") } },
         dismissButton = {
             TextButton(enabled = ready, onClick = {
-                waiting = !app.audioPriorityRouter.route(
-                    "Голосовые подсказки включены. Площадь Ала-Тоо, проспект Чуй.",
-                    AudioPriority.P3_ON_DEMAND
+                waiting = !app.audioPriorityRouter.previewVoice(
+                    "Голосовые подсказки включены. Площадь Ала-Тоо, проспект Чуй."
                 )
             }) { Text(if (ky) "Угуп көрүү" else "Прослушать") }
         }

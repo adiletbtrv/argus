@@ -20,7 +20,7 @@ Android-приложение системы **Argus** объединяет од�
 
 ## Язык подсказок и проверка без выхода на улицу
 
-Откройте "Голос" - "Кыргызча". Интерфейс, подсказки и запрос диктовки адреса меняются вместе. В "Үн" выберите "Назгүл" или "Азамат", темп и "Угуп көрүү". Оба голоса распаковываются из APK в закрытое хранилище при первом запуске. Отдельное приложение и сеть для синтеза не нужны. Русский голос выбирается среди установленных офлайн-голосов Android. Системные настройки TalkBack сохраняются.
+Откройте "Голос" - "Кыргызча". Интерфейс, подсказки и запрос диктовки адреса меняются вместе. В "Үн" выберите "Назгүл" или "Азамат", темп и "Угуп көрүү". Оба голоса распаковываются из APK в закрытое хранилище при первом запуске. Отдельное приложение и сеть для синтеза не нужны. Для русского языка в APK есть голос "Анна". Откройте "Голос", выберите "Русский" и нажмите "Прослушать". Установленные офлайн-голоса Android можно выбрать отдельно. Системные настройки TalkBack сохраняются.
 
 Диктовка использует системный SpeechRecognizer, который может обращаться к сети. Проверьте разрешение микрофона, поддержку ky-KG и отказ от доступа. Перед поиском подтвердите или исправьте адрес. Если распознавание недоступно, введите адрес вручную.
 
@@ -71,7 +71,7 @@ Android-приложение системы **Argus** объединяет од�
 | **Однокадровый захват (`OnDemandVisionCapture`, `DescribeSceneUseCase`)** | CameraX `ImageAnalysis` (`640x480`, `YUV_420_888`) привязывается строго на 1 кадр, защищен `runCatching` (включая `UnsatisfiedLinkError` на `x86_64` AVD), мгновенно освобождает камеру и `VisionAnalyzer` | Реализовано, покрыто тестами |
 | **Детекция объектов (23 класса COCO), фильтры и трекинг** | LiteRT (`EfficientDet-Lite2` int8, порог `0.45`, до 25 выходных кандидатов) + `ObstacleCatalog` (`dangerPriority` `1..3`) + `BitmapAppearanceExtractor` + `PersonShadowFilter` + `ClothingAnimalDisambiguator` + `TemporalObjectTracker` | Реализовано, покрыто тестами |
 | **Классификация окружения и Sensor Fusion** | Google ML Kit Image Labeling + `HazardClassifier` (лестницы с мебельной защитой, стены, двери) + 5-уровневый арбитраж (`EvaluateHazardsUseCase` + `EvaluateSensorFusionUseCase`) | Реализовано, покрыто тестами |
-| **Озвучка TTS, Bluetooth SPP и виброотклик** | Android TTS (ru-RU, ky-KG через встроенный RHVoice) + `SpeechCooldownPolicy` на `SystemClock::elapsedRealtime`, односторонний прием `HC-05`/`HC-06`/`ARGUS` (`AtomicReference` + `connectionGeneration`), двойной импульс `AndroidHapticFeedbackService` | Реализовано, покрыто тестами |
+| **Озвучка TTS, Bluetooth SPP и виброотклик** | RHVoice (ru-RU, ky-KG) и Android TTS (ru-RU) + `SpeechCooldownPolicy` на `SystemClock::elapsedRealtime`, односторонний прием `HC-05`/`HC-06`/`ARGUS` (`AtomicReference` + `connectionGeneration`), двойной импульс `AndroidHapticFeedbackService` | Реализовано, покрыто тестами |
 
 ---
 
