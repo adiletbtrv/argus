@@ -39,6 +39,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.ui.semantics.selected
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -210,6 +212,9 @@ fun EyesFreeScreen(
                     ) {
                         EyesFreeHeader(speechLanguageControl)
                         CaneTelemetryPanel(uiState = uiState, stackMeta = layout.stackTelemetryMeta)
+                        if (uiState.isMockCaneActive) {
+                            SimulationPresets(uiState.caneDistanceCm, onMockDistanceChanged)
+                        }
                         RouteControls(
                             active = progress.isActive,
                             stacked = layout.stackSecondaryControls,
@@ -250,6 +255,9 @@ fun EyesFreeScreen(
                 ) {
                     EyesFreeHeader(speechLanguageControl)
                     CaneTelemetryPanel(uiState = uiState, stackMeta = layout.stackTelemetryMeta)
+                    if (uiState.isMockCaneActive) {
+                        SimulationPresets(uiState.caneDistanceCm, onMockDistanceChanged)
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -289,6 +297,9 @@ fun EyesFreeScreen(
                 ) {
                     EyesFreeHeader(speechLanguageControl)
                     CaneTelemetryPanel(uiState = uiState, stackMeta = layout.stackTelemetryMeta)
+                    if (uiState.isMockCaneActive) {
+                        SimulationPresets(uiState.caneDistanceCm, onMockDistanceChanged)
+                    }
                     VoiceRouteAction()
                     DescribeSceneAction()
                     RouteControls(
@@ -459,7 +470,7 @@ private fun SecondaryControls(
             modifier = Modifier.padding(top = 4.dp).semantics { heading() }
         )
         ActionPair(stacked) { first, second ->
-            TextButton(
+            FilledTonalButton(
                 onClick = onIndoorDemoClick,
                 modifier = first,
                 shape = MaterialTheme.shapes.small,
@@ -476,6 +487,34 @@ private fun SecondaryControls(
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
             ) {
                 Text(stringResource(R.string.ef_virtual_cane))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SimulationPresets(distance: Int?, onSet: (Int) -> Unit) {
+    val ky = isKyrgyzUi()
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            if (ky) "Симуляция · аралык" else "Симуляция · расстояние",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.semantics { heading() }
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (cm in listOf(70, 55, 45)) {
+                val selected = cm == distance
+                val label = stringResource(R.string.ef_centimeters_spoken, cm)
+                FilledTonalButton(
+                    onClick = { onSet(cm) },
+                    colors = if (selected) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors(),
+                    modifier = Modifier.weight(1f).heightIn(min = 52.dp).semantics {
+                        contentDescription = label
+                        this.selected = selected
+                    },
+                    contentPadding = PaddingValues(4.dp),
+                    shape = MaterialTheme.shapes.medium
+                ) { Text(stringResource(R.string.ef_centimeters, cm)) }
             }
         }
     }
