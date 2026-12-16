@@ -4,6 +4,8 @@ import { AccessibleExplorer } from './components/AccessibleExplorer';
 import { ControlDock } from './components/ControlDock';
 import { SpecPanel } from './components/SpecPanel';
 import { CANE_COMPONENTS, type ComponentId } from './data/components';
+import { getLanguage } from './language';
+import { twinCopy } from './components/twinCopy';
 import { useCaneSimulation } from './sim/useCaneSimulation';
 import { type ViewMode } from './sim/telemetry';
 
@@ -24,7 +26,9 @@ const CaneViewport = lazy(() => import('./scene/CaneViewport').then(
   ({ CaneViewport: Viewport }) => ({ default: Viewport }),
 ));
 
-export default function App() {
+export default function App({ onClose }: { onClose?: () => void } = {}) {
+  const language = getLanguage();
+  const t = twinCopy[language];
   const [accessible, setAccessible] = useState(prefersAccessibleView);
   const [production, setProduction] = useState(prefersProductionModel);
   const [viewMode, setViewMode] = useState<ViewMode>(initialMode);
@@ -86,6 +90,7 @@ export default function App() {
   }, []);
 
   function toggleAccessible() {
+    if (onClose) return;
     const url = new URL(window.location.href);
     if (accessible) url.searchParams.delete('view');
     else url.searchParams.set('view', 'accessible');
@@ -106,47 +111,62 @@ export default function App() {
   }
 
   return (
-    <main className={accessible
+    <main lang={language} className={accessible
       ? 'argus-accessible h-dvh overflow-y-auto bg-paper text-lg leading-relaxed text-slate-950'
       : 'argus-studio relative h-dvh w-full overflow-hidden select-none'}>
       <header className={accessible
         ? 'mx-auto w-full max-w-3xl px-4 pt-6 sm:px-8'
         : 'argus-studio-header'}>
         <h1 className={accessible ? 'text-3xl font-extrabold tracking-tight text-slate-900' : 'argus-studio-brand'}>
-          <img src="/argus.png" alt="" width="38" height="38" className={accessible ? 'mr-2 inline-block' : undefined} />
-          {accessible ? 'ARGUS SMART CANE' : <span>ARGUS <strong>SMART CANE</strong> <small>Digital Twin</small></span>}
+          {onClose ? (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t.back}
+              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border border-slate-300 bg-white px-3 text-sm font-semibold tracking-normal text-slate-900 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-slate-900"
+            >
+              <ArrowLeft size={18} aria-hidden="true" />
+              <b className="hidden md:inline">{t.back}</b>
+            </button>
+          ) : (
+            <>
+              <img src="/argus.png" alt="" width="38" height="38" className={accessible ? 'mr-2 inline-block' : undefined} />
+              {accessible ? t.brand : <span><b className="md:hidden">ARGUS</b><b className="hidden md:inline">{t.brand}</b> <small>{t.twin}</small></span>}
+            </>
+          )}
         </h1>
-        {accessible && <p className="mt-2 text-slate-800">Симуляция датчиков и описание узлов трости.</p>}
+        {accessible && <p className="mt-2 text-slate-800">{t.accessibleIntro}</p>}
         <button
           type="button"
           onClick={toggleAccessible}
           className={accessible
             ? 'my-4 min-h-11 rounded-full bg-brand px-5 font-semibold text-white'
             : 'argus-access-button'}
-          aria-label={accessible ? undefined : 'Доступный режим'}
+          aria-label={accessible ? undefined : t.accessibleMode}
         >
-          {accessible ? <><ArrowLeft size={16} className="mr-2 inline" aria-hidden="true" />Вернуться к 3D-модели</> : (
-            <><Accessibility size={18} aria-hidden="true" /><span>Доступный режим</span></>
+          {accessible ? <><ArrowLeft size={16} className="mr-2 inline" aria-hidden="true" />{t.backToModel}</> : (
+            <><Accessibility size={18} aria-hidden="true" /><span>{t.accessibleMode}</span></>
           )}
         </button>
       </header>
 
       {accessible ? (
-        <AccessibleExplorer simulation={simulation} onChangeSensors={updateSensors} {...controls} />
+        <AccessibleExplorer language={language} simulation={simulation} onChangeSensors={updateSensors} {...controls} />
       ) : (
         <>
           <div className="argus-model-picker">
-            <div className="argus-segment" role="group" aria-label="Версия трости">
-              <button type="button" aria-pressed={production} onClick={() => setProduction(true)}>Серия</button>
-              <button type="button" aria-pressed={!production} onClick={() => setProduction(false)}>Прототип</button>
+            <div className="argus-segment" role="group" aria-label={t.caneVersion}>
+              <button type="button" aria-pressed={production} onClick={() => setProduction(true)}>{t.production}</button>
+              <button type="button" aria-pressed={!production} onClick={() => setProduction(false)}>{t.prototype}</button>
             </div>
-            <p aria-live="polite">{production ? 'Концепт серийной версии' : 'Модель текущей сборки'}</p>
+            <p aria-live="polite">{production ? t.productionConcept : t.currentAssembly}</p>
           </div>
           <div className="argus-orbit-hint" aria-hidden="true">
-            <Orbit size={18} /> Потяните, чтобы повернуть
+            <Orbit size={18} /> {t.dragToRotate}
           </div>
-          <Suspense fallback={<p className="absolute inset-x-4 top-1/2 text-center" role="status">Загрузка 3D-модели</p>}>
+          <Suspense fallback={<p className="absolute inset-x-4 top-1/2 text-center" role="status">{t.loadingModel}</p>}>
             <CaneViewport
+              language={language}
               production={production}
               viewMode={viewMode}
               selectedId={selectedId}
@@ -159,6 +179,7 @@ export default function App() {
           </Suspense>
 
           <SpecPanel
+            language={language}
             selectedId={selectedId}
             onSelect={handleSelectComponent}
             desktopOpen={desktopPanelOpen}
@@ -171,6 +192,7 @@ export default function App() {
           />
 
           <ControlDock
+            language={language}
             viewMode={viewMode}
             onChangeViewMode={setViewMode}
             simulatorOpen={simulatorOpen}

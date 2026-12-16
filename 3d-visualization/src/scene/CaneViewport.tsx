@@ -13,10 +13,13 @@ import {
   getViewModeTargets,
   type ViewMode,
 } from '../sim/telemetry';
+import type { Language } from '../language';
+import { twinCopy } from '../components/twinCopy';
 import { buildArgusCane, poseAssembly } from './caneBuilder';
 import { createProceduralTextures } from './textures';
 
 export interface CaneViewportProps {
+  language: Language;
   production: boolean;
   viewMode: ViewMode;
   selectedId: ComponentId | null;
@@ -51,6 +54,7 @@ function detectSoftwareGl(): boolean {
 }
 
 export function CaneViewport({
+  language,
   production,
   viewMode,
   selectedId,
@@ -60,6 +64,7 @@ export function CaneViewport({
   mobileSheetOpen,
   onSelectComponent,
 }: CaneViewportProps) {
+  const t = twinCopy[language];
   const mountRef = useRef<HTMLDivElement | null>(null);
   const statsRef = useRef<HTMLSpanElement>(null);
   const [contextLost, setContextLost] = useState(false);
@@ -206,7 +211,7 @@ export function CaneViewport({
     scene.add(rimLight);
 
     const maxAnisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
-    const textures = createProceduralTextures(maxAnisotropy);
+    const textures = createProceduralTextures(maxAnisotropy, language);
     let series = stateRef.current.production;
     let rig = buildArgusCane(textures, series);
     scene.add(rig.root);
@@ -568,7 +573,7 @@ export function CaneViewport({
           const mean = sampleTime / samples;
           const ratio = renderer.getPixelRatio();
           if (stats && !stats.hidden) {
-            stats.textContent = `${Math.round(1000 / mean)} FPS / ${renderer.info.render.calls} calls`;
+            stats.textContent = `${Math.round(1000 / mean)} FPS / ${renderer.info.render.calls} ${t.drawCalls}`;
           }
           const next = mean > 19 ? Math.max(0.72, ratio * 0.83) : mean < 17 ? ratio + 0.1 : ratio;
           const limited = Math.min(pixelBudget(), next);
@@ -612,27 +617,27 @@ export function CaneViewport({
         container.removeChild(renderer.domElement);
       }
     };
-  }, []);
+  }, [language, t.drawCalls]);
 
   return (
     <div className="argus-viewport">
       <div
         ref={mountRef}
         className="w-full h-full outline-none"
-        aria-label="Интерактивная 3D-модель умной трости Argus Smart Cane"
+        aria-label={t.modelLabel}
       />
       <span ref={statsRef} hidden={!new URLSearchParams(location.search).has('perf')}
         className="pointer-events-none absolute right-3 top-16 rounded-md bg-slate-950 px-2 py-1 font-mono text-xs text-white md:left-1/2 md:right-auto md:top-5 md:-translate-x-1/2">
-        FPS / 30 кадров
+        {t.fps}
       </span>
       {contextLost && (
         <div className="absolute inset-0 flex items-center justify-center bg-paper p-6 text-center">
           <div className="max-w-sm rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
             <h2 className="text-base font-semibold text-slate-900">
-              WebGL временно недоступен
+              {t.webglTitle}
             </h2>
             <p className="mt-2 text-sm text-slate-600">
-              Графический контекст был приостановлен браузером. Обновите страницу для восстановления 3D-сцены.
+              {t.webglDescription}
             </p>
           </div>
         </div>
