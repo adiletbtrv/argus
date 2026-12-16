@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUpRight, Box, ChevronDown, Globe2, Mail, Menu, Plus, Send, Trophy, X } from 'lucide-react';
 import { languages, type Language } from '../language';
 import { DistanceDemo } from './DistanceDemo';
@@ -42,9 +42,30 @@ function Header({ lang, t }: { lang: Language; t: Copy }) {
   </header>;
 }
 
-function Product({ t }: { t: Copy }) {
+function Product({ t, motion }: { t: Copy; motion: boolean }) {
+  const frame = useRef<HTMLElement>(null);
   const [detail, show] = useState(-1);
-  return <figure className="product" data-part={detail} onKeyDown={e => {
+  // Animate the product and its echo independently of the tap targets.
+  useEffect(() => {
+    const plate = frame.current!;
+    if (!motion) return;
+    const shot = plate.querySelector('picture')!;
+    const rings = plate.querySelectorAll('.sonar i');
+    const animations = [
+      shot.animate([
+        { transform: 'translate(-8%, 9%) rotate(-8deg)', opacity: .25 },
+        { transform: 'none', opacity: 1 },
+      ], { duration: 920, easing: 'cubic-bezier(.16,1,.3,1)' }),
+      ...Array.from(rings, (ring, i) => ring.animate([
+        { transform: 'scale(.32)', opacity: 0 },
+        { opacity: 1, offset: .56 },
+        { transform: 'scale(1)', opacity: 1 },
+      ], { duration: 940, delay: (3-i)*95, fill: 'backwards', easing: 'cubic-bezier(.16,1,.3,1)' })),
+    ];
+    return () => animations.forEach(animation => animation.cancel());
+  }, [motion]);
+
+  return <figure ref={frame} className="product" data-part={detail} onKeyDown={e => {
     if (e.key === 'Escape') show(-1);
   }} onBlur={event => {
     if (!event.currentTarget.contains(event.relatedTarget)) show(-1);
@@ -88,7 +109,14 @@ function Impact({ t }: { t: Copy }) {
 export function Landing({ lang, open }: { lang: Language; open: (distance?: number) => void }) {
   const t = content[lang];
   const [distance, setDistance] = useState(45);
-  return <div className="landing" id="home">
+  const [motion, setMotion] = useState(() => !matchMedia('(prefers-reduced-motion: reduce)').matches);
+  useEffect(() => {
+    const preference = matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => setMotion(!preference.matches);
+    preference.addEventListener('change', sync);
+    return () => preference.removeEventListener('change', sync);
+  }, []);
+  return <div className="landing" id="home" data-motion={motion}>
     <a className="skip" href="#main">{t.skip}</a>
     <Header lang={lang} t={t}/>
     <main id="main">
@@ -101,18 +129,20 @@ export function Landing({ lang, open }: { lang: Language; open: (distance?: numb
             <a href="#how">{t.learn}<ArrowDown size={18}/></a>
           </div>
         </div>
-        <Product t={t}/>
+        <Product t={t} motion={motion}/>
       </section>
       <div className="awards"><div className="wrap">
         {[0,3].map(i => <div className="award" key={i}><Trophy aria-hidden="true"/><b>{t.award[i]}</b><div>{t.award[i+1]}<small>{t.award[i+2]} · 2026</small></div></div>)}
       </div></div>
-      <section className="wrap block-space" id="how">
-        <h2>{t.title}</h2>
-        <div className="columns">
-          <div><h3>{t.touch}</h3><p>{t.hardware}</p><h3>{t.voice}</h3><p>{t.software}</p></div>
-          <DistanceDemo t={t} cm={distance} set={setDistance}/>
+      <section id="how">
+        <DistanceDemo t={t} cm={distance} set={setDistance} motion={motion} toggle={() => setMotion(!motion)}/>
+        <div className="wrap how-copy">
+          <div className="columns">
+            <div><h3>{t.touch}</h3><p>{t.hardware}</p></div>
+            <div><h3>{t.voice}</h3><p>{t.software}</p></div>
+          </div>
+          <div className="explore"><div><h3>Digital Twin</h3><p>{t.demoText}</p></div><button className="cta" onClick={() => open(distance)}><Box/>{t.more}</button></div>
         </div>
-        <div className="explore"><div><h3>Digital Twin</h3><p>{t.demoText}</p></div><button className="cta" onClick={() => open(distance)}><Box/>{t.more}</button></div>
       </section>
       <Impact t={t}/>
       <section className="wrap block-space" id="team"><h2>{t.team}</h2>
