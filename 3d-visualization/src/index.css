@@ -89,3 +89,212 @@ input[type="range"].argus-slider::-moz-range-thumb {
   outline: 3px solid #0369a1;
   outline-offset: 3px;
 }
+
+.argus-studio {
+  --studio-inset: clamp(0.875rem, 2.2vw, 2rem);
+  --studio-edge: #d9e0e8;
+  --studio-ink: #142438;
+  --studio-muted: #46596f;
+  background: radial-gradient(ellipse at 52% 42%, #ffffff 4%, #ebf0f6 80%);
+  color: var(--studio-ink);
+}
+
+.argus-studio-header,
+.argus-model-picker {
+  position: absolute;
+  inset-inline: var(--studio-inset);
+  z-index: 30;
+  pointer-events: none;
+}
+
+.argus-studio-header {
+  top: max(var(--studio-inset), env(safe-area-inset-top));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.argus-studio-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  font-size: clamp(1.25rem, 2.3vw, 1.65rem);
+  font-weight: 720;
+  line-height: 1;
+  letter-spacing: -0.035em;
+}
+
+.argus-studio-brand img {
+  width: 2.25rem;
+  height: 2.25rem;
+  object-fit: contain;
+}
+
+.argus-studio-brand small {
+  display: block;
+  margin-top: 0.35rem;
+  color: var(--studio-muted);
+  font-size: 0.675rem;
+  font-weight: 650;
+  letter-spacing: 0.045em;
+}
+
+.argus-access-button {
+  pointer-events: auto;
+  display: inline-flex;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding-inline: 0.65rem;
+  border: 1px solid var(--studio-edge);
+  border-radius: 0.75rem;
+  background: #fff;
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.argus-access-button:hover {
+  background: #f3f6f9;
+}
+
+.argus-model-picker {
+  top: calc(max(var(--studio-inset), env(safe-area-inset-top)) + 3.25rem);
+  width: fit-content;
+}
+
+.argus-model-picker p {
+  margin: 0.45rem 0 0 0.15rem;
+  color: var(--studio-muted);
+  font-size: 0.75rem;
+  font-weight: 550;
+}
+
+.argus-segment {
+  pointer-events: auto;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  padding: 0.1875rem;
+  border: 1px solid var(--studio-edge);
+  border-radius: 0.85rem;
+  background: #e8edf4;
+}
+
+.argus-segment button {
+  min-height: 2.5rem;
+  padding-inline: 0.9rem;
+  border-radius: 0.6rem;
+  color: var(--studio-muted);
+  font-size: 0.8rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.argus-segment button:hover {
+  color: var(--studio-ink);
+}
+
+.argus-segment button[aria-pressed="true"] {
+  background: #fff;
+  color: var(--studio-ink);
+  box-shadow: 0 1px 3px #18263820;
+}
+
+.argus-surface {
+  border: 1px solid var(--studio-edge);
+  background: #fff;
+  box-shadow: 0 8px 24px #1424380c;
+}
+
+.argus-segment-dock {
+  border: 0;
+  border-radius: 0.75rem;
+}
+
+.argus-segment-dock button {
+  min-height: 2.625rem;
+  padding-inline: 0.65rem;
+  font-size: 0.75rem;
+}
+
+.argus-dock {
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.argus-dock-action {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding-inline: 0.5rem;
+  border-radius: 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.argus-dock-action:hover {
+  background: #e8edf4;
+}
+
+.argus-dock-simulator,
+.argus-dock-action[aria-expanded="true"] {
+  background: #163650;
+  color: #fff;
+}
+
+.argus-dock-simulator:hover,
+.argus-dock-action[aria-expanded="true"]:hover {
+  background: #23516f;
+}
+
+.argus-spec {
+  top: calc(max(var(--studio-inset), env(safe-area-inset-top)) + 3.25rem);
+  right: var(--studio-inset);
+}
+
+.argus-simulator {
+  max-height: min(64dvh, calc(100dvh - 7rem));
+}
+
+.argus-studio :where(button, input):focus-visible {
+  outline: 2px solid #155e9d;
+  outline-offset: 2px;
+}
+
+@media (min-width: 768px) {
+  .argus-dock {
+    bottom: max(1.25rem, env(safe-area-inset-bottom));
+  }
+
+  .argus-mobile-nodes {
+    display: none;
+  }
+}
+
+@media (max-width: 479px) {
+  .argus-access-button span {
+    display: none;
+  }
+
+  .argus-segment-dock button {
+    padding-inline: 0.44rem;
+    font-size: 0.6875rem;
+  }
+}
+
+@media (max-width: 767px) and (orientation: portrait) {
+  .argus-studio:has(.argus-simulator) .argus-viewport {
+    top: 8.75rem;
+    height: max(6rem, calc(48dvh - 13.75rem));
+  }
+
+  .argus-simulator {
+    max-height: 52dvh;
+  }
+}

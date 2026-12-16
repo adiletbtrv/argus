@@ -2,6 +2,7 @@ import { Layers, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import {
   type CaneSimulation,
   type SensorInputs,
+  DEFAULT_SENSOR_INPUTS,
   MAX_DISTANCE_CM,
   MIN_DISTANCE_CM,
   type TiltDirection,
@@ -20,8 +21,8 @@ export interface ControlDockProps {
   workingGrip: boolean;
   onChangeWorkingGrip: (active: boolean) => void;
   onChangeSensors: (inputs: Partial<SensorInputs>) => void;
-  hasSelection: boolean;
   onResetCamera: () => void;
+  mobileNodesOpen: boolean;
   onOpenMobileNodes: () => void;
 }
 
@@ -49,25 +50,33 @@ export function ControlDock({
   workingGrip,
   onChangeWorkingGrip,
   onChangeSensors,
-  hasSelection,
   onResetCamera,
+  mobileNodesOpen,
   onOpenMobileNodes,
 }: ControlDockProps) {
 
   const pin = simulation.activeLed === 'left' ? 'D2' : simulation.activeLed === 'right' ? 'D3' : '-';
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-20 flex flex-col items-center gap-2.5 px-3 md:bottom-5">
+    <div className="argus-dock pointer-events-none fixed inset-x-0 z-20 flex flex-col items-center gap-2.5 px-2">
       {simulatorOpen && (
         <section
           aria-label="Симулятор датчиков Argus"
-          className="pointer-events-auto w-full max-h-[calc(100dvh-5rem)] max-w-[460px] xl:self-start xl:ml-3 overflow-y-auto overscroll-contain rounded-2xl border border-slate-200/90 bg-white/95 px-4 py-3.5 shadow-[0_8px_28px_rgba(15,23,42,0.08)]"
+          id="argus-simulator"
+          className="argus-simulator argus-surface pointer-events-auto w-full max-w-[460px] overflow-y-auto overscroll-contain rounded-2xl px-4 py-3.5 md:self-end md:mr-5"
         >
+          <div className="mb-3 flex items-baseline justify-between gap-2">
+            <h2 className="text-sm font-semibold text-slate-900">Симулятор датчиков</h2>
+            <button type="button" className="min-h-9 text-xs font-semibold text-[#155e9d]"
+              onClick={() => onChangeSensors(DEFAULT_SENSOR_INPUTS)}>
+              Сбросить
+            </button>
+          </div>
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:items-center">
             <div className="flex gap-2 sm:col-span-2" role="group" aria-label="Примеры расстояний">
-              {[70, 55, 45].map(cm => (
+              {[45, 55, 70].map(cm => (
                 <button key={cm} type="button" aria-pressed={!noEcho && distance === cm}
-                  className="min-h-12 flex-1 rounded-xl bg-slate-100 text-sm font-semibold text-slate-900 aria-pressed:bg-[#155e9d] aria-pressed:text-white"
+                  className="min-h-11 flex-1 rounded-lg bg-slate-100 text-sm font-semibold text-slate-900 hover:bg-slate-200 aria-pressed:bg-[#155e9d] aria-pressed:text-white"
                   onClick={() => onChangeSensors({ distanceCm: cm, chargingAdc: 0 })}>
                   {cm} см
                 </button>
@@ -105,7 +114,7 @@ export function ControlDock({
               />
               <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500">
                 <span className={simulation.phoneP1 ? 'font-medium text-red-600' : ''}>
-                  {simulation.phoneP1 ? 'P1: Стоп, препятствие' : 'Нет сигнала P1'}
+                  {simulation.phoneP1 ? 'P1 - препятствие' : 'Нет сигнала P1'}
                 </span>
                 <span className="font-mono tabular-nums">
                   D9: {simulation.d9 ? '255' : '0'}
@@ -164,7 +173,7 @@ export function ControlDock({
                 const checked = event.target.checked;
                 onChangeSensors({ chargingAdc: checked ? 1023 : 0 });
               }} />
-              Тест A1 в модели (на стенде отключен{simulation.charging ? ' подтверждён' : ''})
+              Имитация зарядки (A1)
             </label>
             <div className="text-[11px] text-slate-500">
               <div>Расчетный пакет Bluetooth</div>
@@ -178,11 +187,11 @@ export function ControlDock({
         </section>
       )}
 
-      <div className="pointer-events-auto flex max-w-full items-center gap-1 rounded-2xl border border-slate-200/90 bg-white/95 p-1 shadow-[0_8px_28px_rgba(15,23,42,0.08)] sm:gap-1.5 sm:p-1.5">
+      <div className="argus-surface pointer-events-auto flex max-w-full items-center gap-0.5 rounded-[1.15rem] p-1 sm:gap-1.5 sm:p-1.5">
         <div
           role="group"
           aria-label="Режим отображения модели"
-          className="flex items-center gap-0.5 rounded-xl bg-slate-100 p-0.5"
+          className="argus-segment argus-segment-dock"
         >
           {VIEW_MODES.map((m) => {
             const active = viewMode === m.id;
@@ -192,11 +201,6 @@ export function ControlDock({
                 type="button"
                 onClick={() => onChangeViewMode(m.id)}
                 aria-pressed={active}
-                className={`rounded-lg px-2 py-2 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-slate-900 sm:px-3 sm:text-xs ${
-                  active
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
               >
                 {m.label}
               </button>
@@ -211,41 +215,34 @@ export function ControlDock({
           type="button"
           onClick={onToggleSimulator}
           aria-expanded={simulatorOpen}
-          aria-label="Тест датчиков"
-          className={`inline-flex items-center gap-1 rounded-xl px-2 py-2 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-slate-900 sm:gap-1.5 sm:px-3 sm:text-xs ${
-            simulatorOpen
-              ? 'bg-slate-900 text-white'
-              : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
-          }`}
+          aria-controls={simulatorOpen ? 'argus-simulator' : undefined}
+          aria-label="Симулятор датчиков"
+          title="Симулятор датчиков"
+          className="argus-dock-action argus-dock-simulator"
         >
           <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
-          <span className="hidden sm:inline">Тест датчиков</span>
+          <span className="hidden sm:inline">Симулятор</span>
           <span className="hidden min-[365px]:inline sm:hidden">Тест</span>
         </button>
 
-        {/* Mobile 8-Nodes Sheet Trigger */}
+        {/* Mobile component list */}
         <button
           type="button"
           onClick={onOpenMobileNodes}
-          aria-label="Открыть список узлов"
-          className="inline-flex items-center gap-1 rounded-xl px-2 py-2 text-[11px] font-medium text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900 whitespace-nowrap shrink-0 md:hidden focus-visible:outline-2 focus-visible:outline-slate-900"
+          aria-label="Список узлов"
+          title="Список узлов"
+          aria-expanded={mobileNodesOpen}
+          className="argus-dock-action argus-mobile-nodes"
         >
           <Layers className="h-3.5 w-3.5 shrink-0" />
           <span className="hidden min-[365px]:inline">Узлы</span>
         </button>
 
-        {/* Reset Camera Button (shown when focused on a component) */}
-        {hasSelection && (
-          <button
-            type="button"
-            onClick={onResetCamera}
-            aria-label="Сбросить камеру на всю трость"
-            title="Сбросить камеру"
-            className="flex h-8 w-8 items-center justify-center rounded-xl text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 shrink-0 focus-visible:outline-2 focus-visible:outline-slate-900"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-          </button>
-        )}
+        <button type="button" onClick={onResetCamera}
+          aria-label="Сбросить камеру на всю трость" title="Сбросить камеру"
+          className="argus-dock-action">
+          <RotateCcw className="h-3.5 w-3.5" />
+        </button>
       </div>
     </div>
   );
