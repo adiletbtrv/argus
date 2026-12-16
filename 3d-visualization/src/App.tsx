@@ -90,7 +90,7 @@ export default function App({ onClose }: { onClose?: () => void } = {}) {
   }, []);
 
   function toggleAccessible() {
-    if (onClose) return;
+    if (onClose) { setAccessible(!accessible); return; }
     const url = new URL(window.location.href);
     if (accessible) url.searchParams.delete('view');
     else url.searchParams.set('view', 'accessible');
