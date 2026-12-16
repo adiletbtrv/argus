@@ -1,3 +1,4 @@
+import type { MouseEvent } from 'react';
 import { componentsFor } from '../data/components';
 import type { Language } from '../language';
 import { twinCopy } from './twinCopy';
@@ -15,6 +16,15 @@ interface AccessibleExplorerProps {
   distance: number;
   noEcho: boolean;
   charging: boolean;
+}
+
+// Keep the parent page's #twin history entry when navigating inside the modal.
+function focusSection(event: MouseEvent<HTMLAnchorElement>) {
+  if (!event.currentTarget.closest('dialog')) return;
+  event.preventDefault();
+  const section = document.getElementById(event.currentTarget.hash.slice(1));
+  section?.focus({ preventScroll: true });
+  section?.scrollIntoView();
 }
 
 export function AccessibleExplorer({
@@ -40,8 +50,8 @@ export function AccessibleExplorer({
   return (
     <div className="mx-auto w-full max-w-3xl space-y-8 px-4 pb-12 sm:px-8">
       <nav aria-label={t.accessibleSections} className="flex flex-wrap gap-x-6 gap-y-2">
-        <a className="inline-flex min-h-11 items-center font-semibold text-brand underline underline-offset-4" href="#argus-nodes">{t.caneComponents}</a>
-        <a className="inline-flex min-h-11 items-center font-semibold text-brand underline underline-offset-4" href="#argus-simulation">{t.simulator}</a>
+        <a className="inline-flex min-h-11 items-center font-semibold text-brand underline underline-offset-4" onClick={focusSection} href="#argus-nodes">{t.caneComponents}</a>
+        <a className="inline-flex min-h-11 items-center font-semibold text-brand underline underline-offset-4" onClick={focusSection} href="#argus-simulation">{t.simulator}</a>
       </nav>
 
       <section aria-labelledby="argus-nodes">
