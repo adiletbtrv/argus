@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Language } from '../language';
 import type { TiltDirection } from '../sim/telemetry';
 
 interface PhoneScreenState {
@@ -45,11 +46,39 @@ const PHONE_SCREEN_WIDTH = 412;
 const PHONE_SCREEN_HEIGHT = 860;
 const ROBOTO = 'Roboto, Arial, sans-serif';
 
-const PHONE_DIRECTIONS = {
-  left: 'ЛЕВО',
-  center: 'ПРЯМО',
-  right: 'ПРАВО',
-} satisfies Record<TiltDirection, string>;
+const PHONE_COPY = {
+  en: {
+    directions: { left: 'LEFT', center: 'STRAIGHT', right: 'RIGHT' },
+    cm: 'CM',
+    demo: 'Demo',
+    mock: 'Mock',
+    route: 'Voice directions',
+    routeDetail: ['Tap anywhere', 'and say the address'],
+    obstacles: 'What’s ahead?',
+    obstaclesDetail: ['Tap to describe obstacles', 'from a single frame'],
+  },
+  ru: {
+    directions: { left: 'ЛЕВО', center: 'ПРЯМО', right: 'ПРАВО' },
+    cm: 'СМ',
+    demo: 'Демо',
+    mock: 'Mock',
+    route: 'Маршрут голосом',
+    routeDetail: ['Нажмите в любую область', 'и назовите адрес'],
+    obstacles: 'Что передо мной?',
+    obstaclesDetail: ['Нажмите для описания', 'препятствий по одному кадру'],
+  },
+  ky: {
+    directions: { left: 'СОЛГО', center: 'ТҮЗ', right: 'ОҢГО' },
+    cm: 'СМ',
+    demo: 'Демо',
+    mock: 'Сыноо',
+    route: 'Үн менен багыт алуу',
+    routeDetail: ['Экрандын каалаган жерин басып,', 'даректи айтыңыз'],
+    obstacles: 'Алдыда эмне бар?',
+    obstaclesDetail: ['Бир кадрдагы тоскоолдуктарды', 'сүрөттөө үчүн басыңыз'],
+  },
+} satisfies Record<Language, { directions: Record<TiltDirection, string>; cm: string; demo: string; mock: string;
+  route: string; routeDetail: string[]; obstacles: string; obstaclesDetail: string[] }>;
 
 function drawPhonePanel(
   ctx: CanvasRenderingContext2D,
@@ -73,7 +102,7 @@ function drawPhonePanel(
   }
 }
 
-function renderPhoneUI(canvas: HTMLCanvasElement, state: PhoneScreenState) {
+function renderPhoneUI(canvas: HTMLCanvasElement, state: PhoneScreenState, copy: (typeof PHONE_COPY)[Language]) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
@@ -93,24 +122,24 @@ function renderPhoneUI(canvas: HTMLCanvasElement, state: PhoneScreenState) {
   const distance = state.distanceCm;
   const badges = [
     {
-      label: distance === null ? '--' : distance <= 0 ? '> 200 СМ' : `${distance} СМ`,
+      label: distance === null ? '--' : `${distance <= 0 ? '> 200' : distance} ${copy.cm}`,
       background: distance === null ? '#1e293b' : distance <= 0 ? '#14532d' : distance < 60 ? '#b91c1c' : '#166534',
       color: '#ffffff', font: `900 18px ${ROBOTO}`, padding: 10, height: 44,
     },
     {
-      label: PHONE_DIRECTIONS[state.direction],
+      label: copy.directions[state.direction],
       background: '#1e293b', color: '#f8fafc', font: `700 14px ${ROBOTO}`, padding: 8, height: 40,
     },
     {
-      label: 'MOCK',
+      label: copy.mock.toUpperCase(),
       background: '#0f766e', color: '#ffffff', font: `700 13px ${ROBOTO}`, padding: 8, height: 38,
     },
     {
-      label: 'Демо',
+      label: copy.demo,
       background: '#1e293b', color: '#f8fafc', font: `700 14px ${ROBOTO}`, padding: 12, height: 48,
     },
     {
-      label: 'Mock',
+      label: copy.mock,
       background: '#0f766e', color: '#f8fafc', font: `700 14px ${ROBOTO}`, padding: 12, height: 48,
     },
   ];
@@ -145,14 +174,14 @@ function renderPhoneUI(canvas: HTMLCanvasElement, state: PhoneScreenState) {
   const actionHeight = (height - sectionGap * 4 - stripHeight) / 2;
   const actions = [
     {
-      title: 'Маршрут голосом',
-      detail: ['Нажмите в любую область', 'и назовите адрес'],
+      title: copy.route,
+      detail: copy.routeDetail,
       background: '#101e42', border: '#60a5fa', headingColor: '#f8fafc', detailColor: '#e0e7ff',
       detailSize: 17,
     },
     {
-      title: 'Что передо мной?',
-      detail: ['Нажмите для описания', 'препятствий по одному кадру'],
+      title: copy.obstacles,
+      detail: copy.obstaclesDetail,
       background: '#0d3b3e', border: '#2dd4bf', headingColor: '#f0fdfa', detailColor: '#ccfbf1',
       detailSize: 20,
     },
@@ -169,12 +198,13 @@ function renderPhoneUI(canvas: HTMLCanvasElement, state: PhoneScreenState) {
     const textY = y + (actionHeight - textHeight) / 2;
     ctx.fillStyle = action.headingColor;
     ctx.font = `700 28px ${ROBOTO}`;
-    ctx.fillText(action.title, width / 2, textY + headingHeight / 2);
+    const maxTextWidth = contentWidth - 20;
+    ctx.fillText(action.title, width / 2, textY + headingHeight / 2, maxTextWidth);
 
     ctx.fillStyle = action.detailColor;
     ctx.font = `500 ${action.detailSize}px ${ROBOTO}`;
     action.detail.forEach((line, lineIndex) => {
-      ctx.fillText(line, width / 2, textY + headingHeight + sectionGap + (lineIndex + 0.5) * lineHeight);
+      ctx.fillText(line, width / 2, textY + headingHeight + sectionGap + (lineIndex + 0.5) * lineHeight, maxTextWidth);
     });
   });
 }
@@ -521,7 +551,8 @@ function createLedHaloMap(): THREE.CanvasTexture {
   return new THREE.CanvasTexture(canvas);
 }
 
-export function createProceduralTextures(maxAnisotropy: number): ProceduralTextureSet {
+export function createProceduralTextures(maxAnisotropy: number, language: Language): ProceduralTextureSet {
+  const phoneCopy = PHONE_COPY[language];
   const phoneCanvas = document.createElement('canvas');
   phoneCanvas.width = PHONE_SCREEN_WIDTH * 2;
   phoneCanvas.height = PHONE_SCREEN_HEIGHT * 2;
@@ -530,7 +561,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     distanceCm: null,
     direction: 'center',
   };
-  renderPhoneUI(phoneCanvas, initialPhoneState);
+  renderPhoneUI(phoneCanvas, initialPhoneState, phoneCopy);
 
   const phoneTexture = new THREE.CanvasTexture(phoneCanvas);
   phoneTexture.colorSpace = THREE.SRGBColorSpace;
@@ -553,12 +584,12 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     lastPacket = packet;
     const telemetry = packet?.match(/^DIST:(-?\d+),DIR:(CENTER|LEFT|RIGHT)$/);
     if (!telemetry) {
-      renderPhoneUI(phoneCanvas, initialPhoneState);
+      renderPhoneUI(phoneCanvas, initialPhoneState, phoneCopy);
     } else {
       renderPhoneUI(phoneCanvas, {
         distanceCm: Number(telemetry[1]),
         direction: telemetry[2].toLowerCase() as TiltDirection,
-      });
+      }, phoneCopy);
     }
     phoneTexture.needsUpdate = true;
   };

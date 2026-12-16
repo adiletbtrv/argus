@@ -1,3 +1,6 @@
+import { ENGLISH_COMPONENT_TEXT } from './components.en';
+import { KYRGYZ_COMPONENT_TEXT } from './components.ky';
+
 export type ComponentId =
   | 'arduino-nano'
   | 'battery-shield'
@@ -34,6 +37,10 @@ export interface CaneComponentSpec {
   camera: CameraViewPreset;
   explodedCamera: CameraViewPreset;
 }
+
+export type ComponentText = Pick<CaneComponentSpec,
+  'name' | 'shortName' | 'category' | 'locationLabel' | 'purpose' | 'pinout' | 'powerAndSpec' | 'systemRole'
+>;
 
 export const DEFAULT_CAMERA: CameraViewPreset = {
   position: [0.53, 0.77, -1.24],
@@ -281,3 +288,13 @@ export const COMPONENT_BY_ID: Record<ComponentId, CaneComponentSpec> = CANE_COMP
   },
   {} as Record<ComponentId, CaneComponentSpec>,
 );
+
+const LOCALIZED_COMPONENTS = {
+  en: CANE_COMPONENTS.map((component) => ({ ...component, ...ENGLISH_COMPONENT_TEXT[component.id] })),
+  ru: CANE_COMPONENTS,
+  ky: CANE_COMPONENTS.map((component) => ({ ...component, ...KYRGYZ_COMPONENT_TEXT[component.id] })),
+};
+
+export function componentsFor(lang: 'en' | 'ru' | 'ky'): CaneComponentSpec[] {
+  return LOCALIZED_COMPONENTS[lang];
+}

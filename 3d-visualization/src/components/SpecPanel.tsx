@@ -1,7 +1,10 @@
 import { ArrowLeft, ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { CANE_COMPONENTS, COMPONENT_BY_ID, type ComponentId } from '../data/components';
+import { componentsFor, type ComponentId } from '../data/components';
+import type { Language } from '../language';
+import { twinCopy } from './twinCopy';
 
 export interface SpecPanelProps {
+  language: Language;
   selectedId: ComponentId | null;
   onSelect: (id: ComponentId | null) => void;
   desktopOpen: boolean;
@@ -11,6 +14,7 @@ export interface SpecPanelProps {
 }
 
 export function SpecPanel({
+  language,
   selectedId,
   onSelect,
   desktopOpen,
@@ -18,19 +22,21 @@ export function SpecPanel({
   mobileOpen,
   onCloseMobile,
 }: SpecPanelProps) {
-  const selected = selectedId ? COMPONENT_BY_ID[selectedId] : null;
-  const currentIdx = selected ? CANE_COMPONENTS.findIndex((c) => c.id === selected.id) : -1;
+  const t = twinCopy[language];
+  const components = componentsFor(language);
+  const currentIdx = components.findIndex((component) => component.id === selectedId);
+  const selected = components[currentIdx];
 
   const handlePrev = () => {
     if (currentIdx < 0) return;
-    const prevIdx = (currentIdx - 1 + CANE_COMPONENTS.length) % CANE_COMPONENTS.length;
-    onSelect(CANE_COMPONENTS[prevIdx].id);
+    const prevIdx = (currentIdx - 1 + components.length) % components.length;
+    onSelect(components[prevIdx].id);
   };
 
   const handleNext = () => {
     if (currentIdx < 0) return;
-    const nextIdx = (currentIdx + 1) % CANE_COMPONENTS.length;
-    onSelect(CANE_COMPONENTS[nextIdx].id);
+    const nextIdx = (currentIdx + 1) % components.length;
+    onSelect(components[nextIdx].id);
   };
 
   const renderContent = (isMobile: boolean) => {
@@ -40,17 +46,17 @@ export function SpecPanel({
           <div className="flex items-center justify-between shrink-0 border-b border-slate-200/80 px-5 py-4">
             <div>
               <h2 className="text-sm font-semibold tracking-tight text-slate-900">
-                Узлы системы ({CANE_COMPONENTS.length})
+                {t.systemComponents} ({components.length})
               </h2>
               <p className="mt-0.5 text-xs text-slate-500">
-                Выберите модуль или кликните на деталь в 3D
+                {t.chooseModule}
               </p>
             </div>
             {isMobile ? (
               <button
                 type="button"
                 onClick={onCloseMobile}
-                aria-label="Закрыть список узлов"
+                aria-label={t.closeComponentList}
                 className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-slate-900"
               >
                 <X className="h-4 w-4" />
@@ -59,7 +65,7 @@ export function SpecPanel({
               <button
                 type="button"
                 onClick={onToggleDesktop}
-                aria-label="Свернуть панель узлов"
+                aria-label={t.collapsePanel}
                 className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-2 focus-visible:outline-slate-900"
               >
                 <ChevronRight className="h-4 w-4" />
@@ -67,9 +73,9 @@ export function SpecPanel({
             )}
           </div>
 
-          <div tabIndex={0} role="region" aria-label="Содержимое панели узлов" className="argus-scroll min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-slate-500 px-3 py-3">
+          <div tabIndex={0} role="region" aria-label={t.panelContent} className="argus-scroll min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-slate-500 px-3 py-3">
             <ul className="space-y-1">
-              {CANE_COMPONENTS.map((item) => (
+              {components.map((item) => (
                 <li key={item.id}>
                   <button
                     type="button"
@@ -105,25 +111,25 @@ export function SpecPanel({
             className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-slate-900 whitespace-nowrap"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Все узлы</span>
+            <span>{t.allComponents}</span>
           </button>
 
           <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={handlePrev}
-              aria-label="Предыдущий узел"
+              aria-label={t.previousComponent}
               className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-slate-900"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
             <span className="px-1 font-mono text-xs tabular-nums text-slate-500">
-              {selected.index}/{String(CANE_COMPONENTS.length).padStart(2, '0')}
+              {selected.index}/{String(components.length).padStart(2, '0')}
             </span>
             <button
               type="button"
               onClick={handleNext}
-              aria-label="Следующий узел"
+              aria-label={t.nextComponent}
               className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-slate-900"
             >
               <ChevronRight className="h-4 w-4" />
@@ -131,7 +137,7 @@ export function SpecPanel({
               <button
                 type="button"
                 onClick={isMobile ? onCloseMobile : () => onSelect(null)}
-                aria-label="Закрыть карточку детали"
+                aria-label={t.closeDetails}
                 className="ml-1 flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
               >
                 <X className="h-4 w-4" />
@@ -139,7 +145,7 @@ export function SpecPanel({
           </div>
         </div>
 
-        <div key={selected.id} tabIndex={0} role="region" aria-label="Содержимое карточки" className="argus-scroll min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-slate-500 px-5 py-4 space-y-5">
+        <div key={selected.id} tabIndex={0} role="region" aria-label={t.detailsContent} className="argus-scroll min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-slate-500 px-5 py-4 space-y-5">
           <div>
             <h2 className="text-base font-semibold leading-snug text-slate-900">
               {selected.name}
@@ -154,7 +160,7 @@ export function SpecPanel({
 
           <div className="border-t border-slate-200/80 pt-4">
             <h3 className="text-xs font-semibold text-slate-900">
-              Распиновка и связи
+              {t.pinout}
             </h3>
             <dl className="mt-2.5 divide-y divide-slate-100">
               {selected.pinout.map((row) => (
@@ -172,7 +178,7 @@ export function SpecPanel({
 
           <div className="border-t border-slate-200/80 pt-4">
             <h3 className="text-xs font-semibold text-slate-900">
-              Питание и особенности
+              {t.powerFeatures}
             </h3>
             <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
               {selected.powerAndSpec}
@@ -181,7 +187,7 @@ export function SpecPanel({
 
           <div className="border-t border-slate-200/80 pt-4 pb-2">
             <h3 className="text-xs font-semibold text-slate-900">
-              Роль в системе Argus
+              {t.argusRole}
             </h3>
             <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
               {selected.systemRole}
@@ -195,7 +201,7 @@ export function SpecPanel({
   return (
     <>
       <aside
-        aria-label="Технические характеристики узлов Argus Smart Cane"
+        aria-label={t.argusSpecs}
         className="argus-spec pointer-events-none fixed bottom-20 z-20 hidden items-start justify-end md:flex"
       >
         {desktopOpen ? (
@@ -209,7 +215,7 @@ export function SpecPanel({
             className="argus-surface pointer-events-auto inline-flex min-h-11 items-center gap-2 rounded-xl px-3.5 text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-slate-900 whitespace-nowrap"
           >
             <ChevronLeft className="h-4 w-4 text-slate-500" />
-            <span>Узлы трости</span>
+            <span>{t.caneComponents}</span>
           </button>
         )}
       </aside>
@@ -218,7 +224,7 @@ export function SpecPanel({
         <div
           className="argus-node-sheet fixed inset-x-0 z-30 md:hidden"
           role="dialog"
-          aria-label="Карточка узла Argus Smart Cane"
+          aria-label={t.argusComponent}
         >
           <div className="mx-3 mb-3 flex max-h-[min(57dvh,calc(100dvh-5.5rem))] flex-col overflow-hidden rounded-2xl argus-surface">
             <div className="flex shrink-0 justify-center pt-2 pb-1">
