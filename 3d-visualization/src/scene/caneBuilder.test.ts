@@ -19,6 +19,7 @@ for (const production of [true, false]) {
 
   test(variant + ' / body, service access and component placement', () => {
     assert.equal(!!rig.root.getObjectByName('USB-C'), production);
+    assert.equal(rig.shaftMaterials.some(mat => mat.color.getHex() === 0xe33330), production);
     // Omit the soft studio shadow, which extends past both ends of the cane.
     const physical = new THREE.Box3();
     for (const child of rig.tiltPivot.children) {

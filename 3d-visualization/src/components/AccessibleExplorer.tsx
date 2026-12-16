@@ -37,8 +37,8 @@ export function AccessibleExplorer({
   return (
     <div className="mx-auto w-full max-w-3xl space-y-8 px-4 pb-12 sm:px-8">
       <nav aria-label="Разделы доступного режима" className="flex flex-wrap gap-x-6 gap-y-2">
-        <a className="inline-flex min-h-11 items-center font-semibold underline" href="#argus-nodes">Узлы трости</a>
-        <a className="inline-flex min-h-11 items-center font-semibold underline" href="#argus-simulation">Симулятор</a>
+        <a className="inline-flex min-h-11 items-center font-semibold text-brand underline underline-offset-4" href="#argus-nodes">Узлы трости</a>
+        <a className="inline-flex min-h-11 items-center font-semibold text-brand underline underline-offset-4" href="#argus-simulation">Симулятор</a>
       </nav>
 
       <section aria-labelledby="argus-nodes">
@@ -48,7 +48,7 @@ export function AccessibleExplorer({
           датчик крена, Bluetooth и поворотники. Сонар находится на угловом кронштейне около наконечника.
           Телефон с Eyes-Free используют отдельно от трости.
         </p>
-        <div className="divide-y divide-slate-300 border-y border-slate-300">
+        <div className="argus-surface divide-y divide-slate-300 rounded-2xl px-4">
           {CANE_COMPONENTS.map((component) => (
             <details key={component.id}>
               <summary className="min-h-12 cursor-pointer py-3 font-semibold">{component.name}</summary>
