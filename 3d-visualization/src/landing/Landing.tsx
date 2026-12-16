@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
-import { ArrowDown, ArrowUpRight, Box, ChevronDown, Globe2, Mail, Menu, Plus, Send, Trophy, Vibrate, Volume2, X } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowDown, ArrowUpRight, Box, ChevronDown, Globe2, Mail, Menu, Plus, Send, Trophy, X } from 'lucide-react';
 import { languages, type Language } from '../language';
-import { sonarPauseMs } from '../sim/telemetry';
+import { DistanceDemo } from './DistanceDemo';
 import { content, type Copy } from './content';
 import logo from './mark.webp';
 import cane from './cane.webp';
@@ -44,43 +44,30 @@ function Header({ lang, t }: { lang: Language; t: Copy }) {
 
 function Product({ t }: { t: Copy }) {
   const [detail, show] = useState(-1);
-  return <figure className="product">
-    <div className="sonar" aria-hidden="true"><i/><i/><i/><i/></div>
+  return <figure className="product" data-part={detail} onKeyDown={e => {
+    if (e.key === 'Escape') show(-1);
+  }} onBlur={event => {
+    if (!event.currentTarget.contains(event.relatedTarget)) show(-1);
+  }}>
+    <div className="sonar" aria-hidden="true"><i/><i/><i/><i/>{detail >= 0 && <em key={detail}/>}</div>
     <picture>
       <source media="(max-width: 720px)" srcSet={smallCane} />
       <img className="cane" src={cane} alt={t.concept} width="1254" height="1254" fetchPriority="high"/>
     </picture>
     {[t.grip,t.module].map((label,i) => <div className={'point point-'+i} key={label}>
-      <button aria-label={label} aria-expanded={detail === i} onClick={() => show(detail === i ? -1 : i)}>
+      <button aria-label={label} aria-describedby={detail === i ? 'part-info-'+i : undefined} aria-expanded={detail === i} onClick={() => show(detail === i ? -1 : i)}>
         <Plus size={19}/><span>{label}</span>
       </button>
-      {detail === i && <p>{t.tip[i]}</p>}
+      <p id={'part-info-'+i} aria-hidden={detail !== i}>{t.tip[i]}</p>
     </div>)}
     <figcaption>{t.concept}</figcaption>
   </figure>;
 }
 
-function DistanceDemo({ t }: { t: Copy }) {
-  const [cm, set] = useState(45);
-  const buzz = sonarPauseMs(cm) > 0;
-  return <div className="test-panel">
-    <div className="panel-top"><span>{t.demo}</span><b>{cm} {t.unit}</b></div>
-    <label htmlFor="distance">{t.range}</label>
-    <input type="range" min="5" max="120" id="distance" value={cm} aria-valuetext={cm+' '+t.unit}
-      onChange={e => set(e.target.valueAsNumber)} />
-    <div className="presets">{[45,55,70].map(d => <button key={d} aria-pressed={cm === d} onClick={() => set(d)}>{d} {t.unit}</button>)}</div>
-    <div aria-live="polite" aria-atomic="true">
-      <p><Vibrate/>{t.motor}<b>{buzz ? t.on : t.off}</b></p>
-      <p><Volume2/>{t.audio}<b>{cm < 60 ? t.warn : t.route}</b></p>
-    </div>
-    <small>{t.note}</small>
-  </div>;
-}
-
 function Impact({ t }: { t: Copy }) {
   return <section className="impact" id="impact"><div className="wrap block-space">
     <div className="columns">
-      <div><span className="kicker">{t.why}</span><h2>{t.impact}</h2><p>{t.problem}</p><p>{t.repair}</p></div>
+      <div><h2>{t.impact}</h2><p>{t.problem}</p><p>{t.repair}</p></div>
       <div>
         <div className="numbers">{['$69', '15×', '$22', '68%'].map((num,i) =>
           <div key={num}><b>{num}</b>{[t.price,t.cheaper,t.cost,t.margin][i]}</div>)}</div>
@@ -98,20 +85,9 @@ function Impact({ t }: { t: Copy }) {
   </div></section>;
 }
 
-export function Landing({ lang, open }: { lang: Language; open: () => void }) {
+export function Landing({ lang, open }: { lang: Language; open: (distance?: number) => void }) {
   const t = content[lang];
-  useEffect(() => {
-    const elements = document.querySelectorAll('.reveal');
-    if (!window.IntersectionObserver || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const observer = new IntersectionObserver(entries => {
-      for (const entry of entries) if (entry.isIntersecting) {
-        entry.target.classList.add('arrive');
-        observer.unobserve(entry.target);
-      }
-    });
-    elements.forEach(el => observer.observe(el));
-    return () => observer.disconnect();
-  }, []);
+  const [distance, setDistance] = useState(45);
   return <div className="landing" id="home">
     <a className="skip" href="#main">{t.skip}</a>
     <Header lang={lang} t={t}/>
@@ -121,7 +97,7 @@ export function Landing({ lang, open }: { lang: Language; open: () => void }) {
           <h1 lang="en">Argus<span>Smart Cane</span></h1>
           <p>{t.intro}</p>
           <div className="actions">
-            <button className="cta" onClick={open}><Box size={22}/>{t.open}</button>
+            <button className="cta" onClick={() => open()}><Box size={22}/>{t.open}</button>
             <a href="#how">{t.learn}<ArrowDown size={18}/></a>
           </div>
         </div>
@@ -131,16 +107,16 @@ export function Landing({ lang, open }: { lang: Language; open: () => void }) {
         {[0,3].map(i => <div className="award" key={i}><Trophy aria-hidden="true"/><b>{t.award[i]}</b><div>{t.award[i+1]}<small>{t.award[i+2]} · 2026</small></div></div>)}
       </div></div>
       <section className="wrap block-space" id="how">
-        <span className="kicker">{t.nav[0]}</span><h2 className="reveal">{t.title}</h2>
+        <h2>{t.title}</h2>
         <div className="columns">
           <div><h3>{t.touch}</h3><p>{t.hardware}</p><h3>{t.voice}</h3><p>{t.software}</p></div>
-          <DistanceDemo t={t}/>
+          <DistanceDemo t={t} cm={distance} set={setDistance}/>
         </div>
-        <div className="explore reveal"><div><h3>Digital Twin</h3><p>{t.demoText}</p></div><button className="cta" onClick={open}><Box/>{t.more}</button></div>
+        <div className="explore"><div><h3>Digital Twin</h3><p>{t.demoText}</p></div><button className="cta" onClick={() => open(distance)}><Box/>{t.more}</button></div>
       </section>
       <Impact t={t}/>
       <section className="wrap block-space" id="team"><h2>{t.team}</h2>
-        <div className="people reveal">{people.map(([id,en,ru],i) => <figure key={id}>
+        <div className="people">{people.map(([id,en,ru],i) => <figure key={id}>
           <img width="240" height="240" loading="lazy" src={portraits['./'+id+'.webp'] as string} alt=""/>
           <figcaption><b>{lang === 'en' ? en : ru}</b>{t.roles[i]}</figcaption></figure>)}</div>
       </section>

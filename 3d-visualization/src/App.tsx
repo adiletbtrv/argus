@@ -26,7 +26,7 @@ const CaneViewport = lazy(() => import('./scene/CaneViewport').then(
   ({ CaneViewport: Viewport }) => ({ default: Viewport }),
 ));
 
-export default function App({ onClose }: { onClose?: () => void } = {}) {
+export default function App({ onClose, initialDistance }: { onClose?: () => void; initialDistance?: number } = {}) {
   const language = getLanguage();
   const t = twinCopy[language];
   const [accessible, setAccessible] = useState(prefersAccessibleView);
@@ -34,8 +34,11 @@ export default function App({ onClose }: { onClose?: () => void } = {}) {
   const [viewMode, setViewMode] = useState<ViewMode>(initialMode);
   const [selectedId, setSelectedId] = useState<ComponentId | null>(null);
   const [workingGrip, setWorkingGrip] = useState(false);
-  const [simulatorOpen, setSimulatorOpen] = useState(() => new URLSearchParams(location.search).has('demo'));
+  const [simulatorOpen, setSimulatorOpen] = useState(() => initialDistance !== undefined || new URLSearchParams(location.search).has('demo'));
   const [simulation, updateSensors, controls] = useCaneSimulation();
+  useEffect(() => {
+    if (initialDistance !== undefined) updateSensors({ distanceCm: initialDistance });
+  }, [initialDistance, updateSensors]);
   const [desktopPanelOpen, setDesktopPanelOpen] = useState(false);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [resetCameraToken, setResetCameraToken] = useState(0);

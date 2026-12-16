@@ -29,10 +29,10 @@ class ViewerBoundary extends Component<{ children: ReactNode; close?: () => void
   }
 }
 
-function Viewer({ close }: { close?: () => void }) {
+function Viewer({ close, distance }: { close?: () => void; distance?: number }) {
   return <ViewerBoundary close={close}>
     <Suspense fallback={<div className="viewer-status" role="status">{t.loading}...</div>}>
-      <Twin onClose={close} />
+      <Twin onClose={close} initialDistance={distance} />
     </Suspense>
   </ViewerBoundary>;
 }
@@ -61,14 +61,14 @@ function Site() {
   }
 
   return <>
-    <Landing lang={lang} open={() => {
-      history.pushState({ fromLanding: true }, '', '#twin');
+    <Landing lang={lang} open={distance => {
+      history.pushState({ fromLanding: true, distance }, '', '#twin');
       setActive(true);
     }} />
     <dialog ref={dialog} aria-label="Argus Digital Twin" className="viewer" onCancel={e => {
       e.preventDefault();
       close();
-    }}>{active && <Viewer close={close} />}</dialog>
+    }}>{active && <Viewer close={close} distance={history.state?.distance} />}</dialog>
   </>;
 }
 
