@@ -35,7 +35,7 @@ export default function App({ onClose, initialDistance }: { onClose?: () => void
   const [selectedId, setSelectedId] = useState<ComponentId | null>(null);
   const [workingGrip, setWorkingGrip] = useState(false);
   const [simulatorOpen, setSimulatorOpen] = useState(() => initialDistance !== undefined || new URLSearchParams(location.search).has('demo'));
-  const [simulation, updateSensors, controls] = useCaneSimulation();
+  const [simulation, updateSensors, controls] = useCaneSimulation(initialDistance);
   useEffect(() => {
     if (initialDistance !== undefined) updateSensors({ distanceCm: initialDistance });
   }, [initialDistance, updateSensors]);
