@@ -38,7 +38,7 @@ export interface CaneRig {
   explodableParts: ExplodablePart[];
   shellMaterials: THREE.MeshStandardMaterial[];
   coverMaterial: THREE.MeshStandardMaterial;
-  shaftMaterial: THREE.MeshStandardMaterial;
+  shaftMaterials: THREE.MeshStandardMaterial[];
   handleMaterial: THREE.MeshStandardMaterial;
   sonarShellMaterial: THREE.MeshStandardMaterial;
   motorRotor: THREE.Group;
@@ -348,13 +348,23 @@ export function buildArgusCane(textures: ProceduralTextureSet, production = true
   const shaftGroup = new THREE.Group();
   shaftGroup.name = 'shaft';
   tiltPivot.add(shaftGroup);
-  function tube(from: number, to: number, start?: number, sweep?: number) {
-    sleeve(shaftGroup, shaftMaterial, 7.5, 9, to - from, [0, (from + to) / 2, 0], start, sweep).renderOrder = 2;
+  const shaftMaterials = [shaftMaterial];
+  function tube(from: number, to: number, material = shaftMaterial, start?: number, sweep?: number) {
+    sleeve(shaftGroup, material, 7.5, 9, to - from, [0, (from + to) / 2, 0], start, sweep).renderOrder = 2;
   }
   let tubeFrom = 3;
   for (const feed of [lowerFeed, sonarFeed, powerFeed]) {
+    // The red marking in the flyer replaces a section of the finish, with no overlay in X-ray.
+    if (production && feed === sonarFeed) {
+      const red = trackMat(shaftMaterial.clone());
+      red.color.setHex(0xe33330);
+      shaftMaterials.push(red);
+      tube(tubeFrom, 157);
+      tube(157, 317, red);
+      tubeFrom = 317;
+    }
     tube(tubeFrom, feed - 4);
-    tube(feed - 4, feed + 4, Math.PI + 0.5, 2 * Math.PI - 1);
+    tube(feed - 4, feed + 4, shaftMaterial, Math.PI + 0.5, 2 * Math.PI - 1);
     tubeFrom = feed + 4;
     sleeve(shaftGroup, rubberTipMat, 3.2, 4.2, 2, [0, feed, -9]).rotation.x = Math.PI / 2;
   }
@@ -1308,7 +1318,7 @@ export function buildArgusCane(textures: ProceduralTextureSet, production = true
     ])],
     shellMaterials: [enclosureMat],
     coverMaterial,
-    shaftMaterial,
+    shaftMaterials,
     handleMaterial,
     sonarShellMaterial,
     motorRotor,

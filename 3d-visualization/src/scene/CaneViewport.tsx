@@ -159,7 +159,6 @@ export function CaneViewport({
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    renderer.domElement.style.background = "radial-gradient(ellipse at 45% 37%, #fff, #e7eef5 85%, #dae5f0)";
     scene.fog = new THREE.Fog(0xf8fafc, 3.8, 9.2);
 
     const width = Math.max(container.clientWidth, 1);
@@ -403,8 +402,10 @@ export function CaneViewport({
       rig.coverMaterial.opacity = coverOpacity;
       rig.coverMaterial.depthWrite = coverOpacity > 0.92;
 
-      rig.shaftMaterial.opacity = shaftOpacity;
-      rig.shaftMaterial.depthWrite = shaftOpacity > 0.92;
+      for (const material of rig.shaftMaterials) {
+        material.opacity = shaftOpacity;
+        material.depthWrite = shaftOpacity > 0.92;
+      }
 
       rig.handleMaterial.opacity = handleOpacity;
       rig.handleMaterial.depthWrite = handleOpacity > 0.92;
@@ -614,7 +615,7 @@ export function CaneViewport({
   }, []);
 
   return (
-    <div className="argus-viewport relative w-full h-full">
+    <div className="argus-viewport">
       <div
         ref={mountRef}
         className="w-full h-full outline-none"
@@ -625,7 +626,7 @@ export function CaneViewport({
         FPS / 30 кадров
       </span>
       {contextLost && (
-        <div className="absolute inset-0 flex items-center justify-center bg-[#F8FAFC] p-6 text-center">
+        <div className="absolute inset-0 flex items-center justify-center bg-paper p-6 text-center">
           <div className="max-w-sm rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
             <h2 className="text-base font-semibold text-slate-900">
               WebGL временно недоступен

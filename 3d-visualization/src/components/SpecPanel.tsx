@@ -216,11 +216,11 @@ export function SpecPanel({
 
       {mobileOpen && (
         <div
-          className="fixed inset-x-0 bottom-16 z-30 md:hidden"
+          className="argus-node-sheet fixed inset-x-0 z-30 md:hidden"
           role="dialog"
           aria-label="Карточка узла Argus Smart Cane"
         >
-          <div className="mx-3 mb-3 flex max-h-[min(57dvh,calc(100dvh-5.5rem))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_12px_36px_rgba(15,23,42,0.16)]">
+          <div className="mx-3 mb-3 flex max-h-[min(57dvh,calc(100dvh-5.5rem))] flex-col overflow-hidden rounded-2xl argus-surface">
             <div className="flex shrink-0 justify-center pt-2 pb-1">
               <div className="h-1 w-10 rounded-full bg-slate-200" />
             </div>

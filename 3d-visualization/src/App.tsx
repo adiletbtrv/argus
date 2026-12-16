@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { Accessibility, ArrowLeft } from 'lucide-react';
+import { Accessibility, ArrowLeft, Orbit } from 'lucide-react';
 import { AccessibleExplorer } from './components/AccessibleExplorer';
 import { ControlDock } from './components/ControlDock';
 import { SpecPanel } from './components/SpecPanel';
@@ -107,21 +107,21 @@ export default function App() {
 
   return (
     <main className={accessible
-      ? 'argus-accessible h-dvh overflow-y-auto bg-[#F8FAFC] text-lg leading-relaxed text-slate-950'
+      ? 'argus-accessible h-dvh overflow-y-auto bg-paper text-lg leading-relaxed text-slate-950'
       : 'argus-studio relative h-dvh w-full overflow-hidden select-none'}>
       <header className={accessible
         ? 'mx-auto w-full max-w-3xl px-4 pt-6 sm:px-8'
         : 'argus-studio-header'}>
-        <h1 className={accessible ? 'text-3xl font-bold' : 'argus-studio-brand'}>
+        <h1 className={accessible ? 'text-3xl font-extrabold tracking-tight text-slate-900' : 'argus-studio-brand'}>
           <img src="/argus.png" alt="" width="38" height="38" className={accessible ? 'mr-2 inline-block' : undefined} />
-          {accessible ? 'ARGUS SMART CANE' : <span>Argus <small>Digital Twin</small></span>}
+          {accessible ? 'ARGUS SMART CANE' : <span>ARGUS <strong>SMART CANE</strong> <small>Digital Twin</small></span>}
         </h1>
         {accessible && <p className="mt-2 text-slate-800">Симуляция датчиков и описание узлов трости.</p>}
         <button
           type="button"
           onClick={toggleAccessible}
           className={accessible
-            ? 'my-4 min-h-11 rounded-md bg-slate-900 px-4 font-semibold text-white'
+            ? 'my-4 min-h-11 rounded-full bg-brand px-5 font-semibold text-white'
             : 'argus-access-button'}
           aria-label={accessible ? undefined : 'Доступный режим'}
         >
@@ -141,6 +141,9 @@ export default function App() {
               <button type="button" aria-pressed={!production} onClick={() => setProduction(false)}>Прототип</button>
             </div>
             <p aria-live="polite">{production ? 'Концепт серийной версии' : 'Модель текущей сборки'}</p>
+          </div>
+          <div className="argus-orbit-hint" aria-hidden="true">
+            <Orbit size={18} /> Потяните, чтобы повернуть
           </div>
           <Suspense fallback={<p className="absolute inset-x-4 top-1/2 text-center" role="status">Загрузка 3D-модели</p>}>
             <CaneViewport

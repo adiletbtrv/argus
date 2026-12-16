@@ -1,4 +1,4 @@
-import { Layers, RotateCcw, SlidersHorizontal } from 'lucide-react';
+import { Box, Layers, ListTree, RotateCcw, ScanLine, SlidersHorizontal, type LucideIcon } from 'lucide-react';
 import {
   type CaneSimulation,
   type SensorInputs,
@@ -26,10 +26,10 @@ export interface ControlDockProps {
   onOpenMobileNodes: () => void;
 }
 
-const VIEW_MODES: Array<{ id: ViewMode; label: string }> = [
-  { id: 'assembled', label: 'Сборка' },
-  { id: 'xray', label: 'X-Ray' },
-  { id: 'exploded', label: 'Разборка' },
+const VIEW_MODES: Array<{ id: ViewMode; label: string; icon: LucideIcon }> = [
+  { id: 'assembled', icon: Box, label: 'Сборка' },
+  { id: 'xray', icon: ScanLine, label: 'X-Ray' },
+  { id: 'exploded', icon: Layers, label: 'Разборка' },
 ];
 
 const TILT_OPTIONS: Array<{ id: TiltDirection; label: string }> = [
@@ -55,28 +55,38 @@ export function ControlDock({
   onOpenMobileNodes,
 }: ControlDockProps) {
 
+  const warning = simulation.phoneP1;
+  const motor = simulation.chargingPulse ? 'Сигнал зарядки'
+    : simulation.sonarPauseMs > 0 ? 'Вибрация в рукояти' : 'Без вибрации';
   const pin = simulation.activeLed === 'left' ? 'D2' : simulation.activeLed === 'right' ? 'D3' : '-';
 
   return (
-    <div className="argus-dock pointer-events-none fixed inset-x-0 z-20 flex flex-col items-center gap-2.5 px-2">
+    <div className="argus-dock pointer-events-none fixed inset-x-0 z-20 flex flex-col items-center">
       {simulatorOpen && (
         <section
           aria-label="Симулятор датчиков Argus"
           id="argus-simulator"
-          className="argus-simulator argus-surface pointer-events-auto w-full max-w-[460px] overflow-y-auto overscroll-contain rounded-2xl px-4 py-3.5 md:self-end md:mr-5"
+          className="argus-simulator argus-surface pointer-events-auto w-full max-w-[460px] overflow-y-auto overscroll-contain rounded-2xl px-4 py-3.5 md:self-end"
         >
           <div className="mb-3 flex items-baseline justify-between gap-2">
             <h2 className="text-sm font-semibold text-slate-900">Симулятор датчиков</h2>
-            <button type="button" className="min-h-9 text-xs font-semibold text-[#155e9d]"
+            <button type="button" className="min-h-9 text-xs font-semibold text-[#145da0]"
               onClick={() => onChangeSensors(DEFAULT_SENSOR_INPUTS)}>
               Сбросить
             </button>
           </div>
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:items-center">
+          <div className="argus-reading" data-warning={warning}>
+            <strong>{simulation.distanceCm < 0 ? 'Нет эха' : <>{simulation.distanceCm} <small>см</small></>}</strong>
+            <div>
+              <b>{warning ? 'Стоп, препятствие' : 'Без предупреждения'}</b>
+              <span>{motor}</span>
+            </div>
+          </div>
+          <div className="argus-inputs grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:items-center">
             <div className="flex gap-2 sm:col-span-2" role="group" aria-label="Примеры расстояний">
               {[45, 55, 70].map(cm => (
                 <button key={cm} type="button" aria-pressed={!noEcho && distance === cm}
-                  className="min-h-11 flex-1 rounded-lg bg-slate-100 text-sm font-semibold text-slate-900 hover:bg-slate-200 aria-pressed:bg-[#155e9d] aria-pressed:text-white"
+                  className="min-h-11 flex-1 rounded-lg bg-slate-100 text-sm font-semibold text-slate-900 hover:bg-slate-200 aria-pressed:bg-[#145da0] aria-pressed:text-white"
                   onClick={() => onChangeSensors({ distanceCm: cm, chargingAdc: 0 })}>
                   {cm} см
                 </button>
@@ -112,7 +122,7 @@ export function ControlDock({
                 }}
                 className="argus-slider mt-2 w-full"
               />
-              <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500">
+              <div className="mt-1 flex flex-wrap items-center justify-between gap-x-1 text-[11px] text-slate-500">
                 <span className={simulation.phoneP1 ? 'font-medium text-red-600' : ''}>
                   {simulation.phoneP1 ? 'P1 - препятствие' : 'Нет сигнала P1'}
                 </span>
@@ -177,7 +187,7 @@ export function ControlDock({
             </label>
             <div className="text-[11px] text-slate-500">
               <div>Расчетный пакет Bluetooth</div>
-              <span className="font-mono tabular-nums text-slate-700">{simulation.packet ?? 'Ожидание пакета'}</span>
+              <span className="break-all font-mono tabular-nums text-slate-700">{simulation.packet ?? 'Ожидание пакета'}</span>
             </div>
             <label className="flex items-center gap-2 text-xs text-slate-700 sm:col-span-2">
               <input type="checkbox" checked={workingGrip} onChange={(event) => onChangeWorkingGrip(event.target.checked)} />
@@ -187,7 +197,7 @@ export function ControlDock({
         </section>
       )}
 
-      <div className="argus-surface pointer-events-auto flex max-w-full items-center gap-0.5 rounded-[1.15rem] p-1 sm:gap-1.5 sm:p-1.5">
+      <div className="argus-toolbar pointer-events-auto">
         <div
           role="group"
           aria-label="Режим отображения модели"
@@ -202,7 +212,7 @@ export function ControlDock({
                 onClick={() => onChangeViewMode(m.id)}
                 aria-pressed={active}
               >
-                {m.label}
+                <m.icon size={18} aria-hidden="true" />{m.label}
               </button>
             );
           })}
@@ -220,9 +230,9 @@ export function ControlDock({
           title="Симулятор датчиков"
           className="argus-dock-action argus-dock-simulator"
         >
-          <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
-          <span className="hidden sm:inline">Симулятор</span>
-          <span className="hidden min-[365px]:inline sm:hidden">Тест</span>
+          <SlidersHorizontal className="h-[18px] w-[18px] shrink-0" />
+          <span className="hidden md:inline">Симулятор</span>
+          <span className="md:hidden">Тест</span>
         </button>
 
         {/* Mobile component list */}
@@ -234,14 +244,14 @@ export function ControlDock({
           aria-expanded={mobileNodesOpen}
           className="argus-dock-action argus-mobile-nodes"
         >
-          <Layers className="h-3.5 w-3.5 shrink-0" />
-          <span className="hidden min-[365px]:inline">Узлы</span>
+          <ListTree className="h-[18px] w-[18px] shrink-0" />
+          <span>Узлы</span>
         </button>
 
         <button type="button" onClick={onResetCamera}
           aria-label="Сбросить камеру на всю трость" title="Сбросить камеру"
           className="argus-dock-action">
-          <RotateCcw className="h-3.5 w-3.5" />
+          <RotateCcw className="h-[18px] w-[18px]" /><span className="md:hidden">Сброс</span>
         </button>
       </div>
     </div>
