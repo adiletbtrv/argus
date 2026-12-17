@@ -229,4 +229,48 @@ class AudioPriorityRouterTest {
         nowMs += 1600
         assertTrue(router.previewVoice("sample"))
     }
+
+    @Test fun resumeOnlyNewestTurnAfterClearanceAndFinishedWarning() {
+        router.navigation("first")
+        assertTrue(router.routeSonarDistance(55))
+        assertFalse(router.navigation("second"))
+        assertFalse(router.navigation("third"))
+        router.routeSonarDistance(70)
+        assertTrue(router.resumePendingTurn())
+        nowMs += 1600
+        assertTrue(router.resumePendingTurn())
+        speech.currentlySpeaking = false
+        assertFalse(router.resumePendingTurn())
+        assertEquals(listOf("first", "Стоп, препятствие 55 см", "third"), speech.calls.map { it.first })
+        assertFalse(router.resumePendingTurn())
+        assertEquals(3, speech.calls.size)
+    }
+
+    @Test fun stopAndExpiryDiscardTurnsWithoutCuttingOffP1() {
+        router.navigation("old")
+        router.routeSonarDistance(45)
+        router.cancel(AudioPriority.P2_NAVIGATION)
+        assertTrue(speech.isSpeaking())
+        router.routeSonarDistance(70)
+        speech.currentlySpeaking = false
+        nowMs += 1600
+        assertFalse(router.resumePendingTurn())
+        assertEquals(2, speech.calls.size)
+        router.navigation("new")
+        router.routeSonarDistance(55)
+        nowMs += 11000
+        speech.currentlySpeaking = false
+        router.routeSonarDistance(70)
+        assertFalse(router.resumePendingTurn())
+        assertEquals(4, speech.calls.size)
+    }
+
+    @Test fun firstRealHazardIsNotSuppressedBySimulationCooldown() {
+        assertFalse(router.routeSonarDistance(70))
+        assertTrue(router.routeSonarDistance(55))
+        assertFalse(router.routeSonarDistance(45))
+        router.reset()
+        assertTrue(router.routeSonarDistance(45))
+        assertEquals(2, haptics.count)
+    }
 }

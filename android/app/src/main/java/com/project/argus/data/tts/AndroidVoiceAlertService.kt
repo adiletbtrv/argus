@@ -1,6 +1,13 @@
 package com.project.argus.data.tts
 
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import androidx.core.content.ContextCompat
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -58,6 +65,44 @@ class AndroidVoiceAlertService(
     private var sequence = 0L
     private val speaking = mutableSetOf<String>()
 
+    private val audio = app.getSystemService(AudioManager::class.java)
+    private val attributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+    private var focus: AudioFocusRequest? = null
+    var onAudioInterrupted: () -> Unit = {}
+    private val noisy = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) interruptPlayback()
+        }
+    }
+
+    private fun interruptPlayback() {
+        stop()
+        // Never call back into the priority router while holding the output lock.
+        onAudioInterrupted()
+    }
+
+    private fun acquireFocus(): Boolean {
+        if (focus != null) return true
+        lateinit var request: AudioFocusRequest
+        request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+            .setAudioAttributes(attributes)
+            .setWillPauseWhenDucked(true)
+            .setOnAudioFocusChangeListener({ change ->
+                if (change < 0 && synchronized(this) { focus === request }) interruptPlayback()
+            }, main).build()
+        if (audio.requestAudioFocus(request) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return false
+        focus = request
+        return true
+    }
+
+    private fun releaseIfIdle() {
+        if (speaking.isNotEmpty()) return
+        focus?.let { audio.abandonAudioFocusRequest(it) }
+        focus = null
+    }
+
     private val listener = object : UtteranceProgressListener() {
         override fun onStart(id: String?) = Unit
         override fun onDone(id: String?) = finished(id)
@@ -68,6 +113,8 @@ class AndroidVoiceAlertService(
     }
 
     init {
+        ContextCompat.registerReceiver(app, noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+            ContextCompat.RECEIVER_NOT_EXPORTED)
         refresh()
     }
 
@@ -116,6 +163,7 @@ class AndroidVoiceAlertService(
             client.shutdown()
             return
         }
+        client.setAudioAttributes(attributes)
         client.setOnUtteranceProgressListener(listener)
         client.setSpeechRate(current.value.speed)
         russian = client
@@ -160,6 +208,7 @@ class AndroidVoiceAlertService(
     @Synchronized
     private fun finished(id: String?) {
         if (id != null) speaking.remove(id)
+        releaseIfIdle()
     }
 
     @Synchronized
@@ -174,6 +223,7 @@ class AndroidVoiceAlertService(
                 (if (ky) "ky:" else "ru:") + trimmed, urgent, speaking.isNotEmpty()
             )
         ) return
+        if (!acquireFocus()) return
         if (urgent) {
             russian?.stop()
             embedded.stop()
@@ -191,20 +241,22 @@ class AndroidVoiceAlertService(
                     if (speaking.remove(id) && !ok && !closed) {
                         current.value = if (useKyrgyz) current.value.copy(kyrgyzReady = false)
                             else current.value.copy(annaReady = false)
-                        if (useKyrgyz && urgent && current.value.annaReady) {
+                        if (useKyrgyz && current.value.annaReady) {
                             speaking.add(id)
                             anna.speak(RussianSpeechText.normalize(trimmed), "Anna", current.value.speed) {
                                 finished(id)
                             }
-                        } else if (!useKyrgyz || urgent) {
+                        } else {
                             speakRussian(trimmed, urgent, id)
                         }
                     }
+                    releaseIfIdle()
                 }
             }
         } else {
             speakRussian(trimmed, urgent, id)
         }
+        releaseIfIdle()
     }
 
     private fun speakRussian(text: String, urgent: Boolean, id: String) {
@@ -223,12 +275,15 @@ class AndroidVoiceAlertService(
         embedded.stop()
         anna.stop()
         speaking.clear()
+        releaseIfIdle()
         cooldownPolicy.reset()
     }
 
     @Synchronized
     override fun shutdown() {
+        if (closed) return
         closed = true
+        app.unregisterReceiver(noisy)
         stop()
         listOfNotNull(russian, pending).forEach { it.shutdown() }
         russian = null

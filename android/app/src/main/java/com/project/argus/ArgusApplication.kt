@@ -72,6 +72,7 @@ class ArgusApplication : Application() {
             hapticFeedbackService = hapticFeedbackService,
             clock = SystemClock::elapsedRealtime
         )
+        voiceAlertService.onAudioInterrupted = audioPriorityRouter::discardPendingTurn
         routeProvider = OpenRouteServiceClient(apiKey = BuildConfig.ORS_API_KEY)
         routeEngine = RouteEngine(audioRouter = audioPriorityRouter) { voiceAlertService.state.value.kyrgyz }
         indoorDemoController = IndoorDemoController(routeEngine = routeEngine)

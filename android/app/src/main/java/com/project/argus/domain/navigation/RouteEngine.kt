@@ -50,7 +50,7 @@ class RouteEngine(
                 )
             }
         }
-        audioRouter.route(prompt, AudioPriority.P2_NAVIGATION)
+        audioRouter.navigation(prompt)
     }
 
     fun updateLocation(currentLocation: GeoPoint): RouteProgress {
@@ -100,7 +100,7 @@ class RouteEngine(
         }
 
         if (promptToSpeak != null) {
-            audioRouter.route(promptToSpeak!!, AudioPriority.P2_NAVIGATION)
+            audioRouter.navigation(promptToSpeak!!)
         }
         return updatedState
     }
@@ -144,7 +144,7 @@ class RouteEngine(
         }
 
         if (promptToSpeak != null) {
-            audioRouter.route(promptToSpeak!!, AudioPriority.P2_NAVIGATION)
+            audioRouter.navigation(promptToSpeak!!)
         }
         return updatedState
     }
@@ -160,11 +160,12 @@ class RouteEngine(
             }
         } ?: return false
 
-        return audioRouter.route(instruction, AudioPriority.P2_NAVIGATION)
+        return audioRouter.navigation(instruction)
     }
 
     fun stopRoute() {
         synchronized(lock) {
+            audioRouter.cancel(AudioPriority.P2_NAVIGATION)
             activeRoute = null
             _progress.value = RouteProgress()
         }

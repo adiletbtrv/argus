@@ -16,6 +16,8 @@ class HapticCooldownGate(
     private var hasTriggered = false
     private var lastTriggerTimeMs = 0L
 
+    fun reset() = synchronized(lock) { hasTriggered = false }
+
     fun shouldTrigger(): Boolean = synchronized(lock) {
         val now = clock()
         if (!hasTriggered || now - lastTriggerTimeMs >= cooldownMs) {
