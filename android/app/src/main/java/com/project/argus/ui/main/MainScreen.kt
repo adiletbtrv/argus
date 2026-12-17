@@ -31,7 +31,7 @@ import com.project.argus.domain.model.VisionFrameResult
 import com.project.argus.domain.navigation.GeoPoint
 import com.project.argus.ui.eyesfree.EyesFreeScreen
 import com.project.argus.ui.eyesfree.LocationTracker
-import com.project.argus.ui.eyesfree.OnDemandVisionCapture
+import com.project.argus.ui.eyesfree.SceneDialog
 import com.project.argus.ui.eyesfree.VoiceDestinationReview
 import com.project.argus.ui.eyesfree.VoiceRouteError
 import com.project.argus.ui.eyesfree.rememberVoiceRouteController
@@ -42,6 +42,9 @@ fun MainScreen(
     uiState: MainUiState,
     onPermissionResult: (Boolean) -> Unit,
     onBluetoothPermissionResult: (Boolean) -> Unit,
+    onCloseScene: () -> Unit,
+    onRepeatScene: () -> Unit,
+    onRestartDemo: () -> Unit,
     onInitialCheck: (Boolean) -> Unit,
     onVoiceListeningChanged: (Boolean) -> Unit = {},
     onVoiceDestinationRecognized: (String) -> Unit = {},
@@ -105,6 +108,7 @@ fun MainScreen(
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         voiceController.destroy()
+        onCloseScene()
     }
 
     fun dismissVoiceReview() {
@@ -160,10 +164,7 @@ fun MainScreen(
         onInitialCheck(cameraGranted)
         onBluetoothPermissionResult(bluetoothGranted)
 
-        val anyMissing = startupPermissions.any { !isGranted(it) }
-        if (anyMissing) {
-            multiplePermissionLauncher.launch(startupPermissions)
-        }
+
     }
 
     val cameraNeedsSettings = !uiState.hasCameraPermission && cameraRequestCompleted &&
@@ -172,8 +173,20 @@ fun MainScreen(
     Box(modifier = modifier.fillMaxSize()) {
         EyesFreeScreen(
             uiState = uiState,
+            onRestartDemo = {
+                voiceController.destroy()
+                onRestartDemo()
+            },
+            onLive = {
+                onToggleMockCane(false)
+                if (!hasBluetoothPermission() || !hasAnyLocationPermission()) {
+                    multiplePermissionLauncher.launch(startupPermissions)
+                } else onBluetoothPermissionResult(true)
+            },
+            cameraRefused = cameraRequestCompleted && !uiState.hasCameraPermission,
             onVoiceRouteClick = {
-                if (isGranted(Manifest.permission.RECORD_AUDIO)) {
+                if (uiState.isListeningVoice) voiceController.destroy()
+                else if (isGranted(Manifest.permission.RECORD_AUDIO)) {
                     voiceController.startListening()
                 } else {
                     audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -224,11 +237,10 @@ fun MainScreen(
             )
         }
 
-        OnDemandVisionCapture(
-            enabled = uiState.hasCameraPermission && uiState.isVisionSnapshotPending,
-            onOneShotFrameAnalyzed = onOneShotFrameAnalyzed,
-            onCaptureError = onOneShotCaptureFailed
-        )
+        if (uiState.isSceneOpen && uiState.hasCameraPermission) {
+            SceneDialog(uiState, onOneShotFrameAnalyzed, onOneShotCaptureFailed,
+                onDescribeAheadRequested, onRepeatScene, onCloseScene)
+        }
 
         LocationTracker(
             hasLocationPermission = hasLocationPermission,

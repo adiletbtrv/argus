@@ -27,7 +27,11 @@ class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels { MainViewModel.Factory }
 
     override fun attachBaseContext(base: Context) {
-        val tag = if (AndroidVoiceAlertService.prefersKyrgyz(base)) "ky-KG" else "ru-RU"
+        val tag = when {
+            AndroidVoiceAlertService.prefersEnglish(base) -> "en-US"
+            AndroidVoiceAlertService.prefersKyrgyz(base) -> "ky-KG"
+            else -> "ru-RU"
+        }
         val config = Configuration(base.resources.configuration).apply {
             setLocale(Locale.forLanguageTag(tag))
         }
@@ -55,6 +59,9 @@ class MainActivity : ComponentActivity() {
                         speechLanguageControl = { SpeechSettings(application as ArgusApplication, ::recreate) },
                         onPermissionResult = viewModel::onCameraPermissionResult,
                         onBluetoothPermissionResult = viewModel::onBluetoothPermissionResult,
+                        onCloseScene = viewModel::closeScene,
+                        onRepeatScene = viewModel::repeatScene,
+                        onRestartDemo = viewModel::restartDemo,
                         onInitialCheck = viewModel::onInitialPermissionCheck,
                         onVoiceListeningChanged = viewModel::onVoiceListeningChanged,
                         onVoiceDestinationRecognized = viewModel::onVoiceDestinationRecognized,

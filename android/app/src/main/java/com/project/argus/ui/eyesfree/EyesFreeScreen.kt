@@ -94,6 +94,9 @@ fun EyesFreeScreen(
     showManualAddressDialog: Boolean = false,
     onDismissManualAddressDialog: () -> Unit = {},
     cameraNeedsSettings: Boolean = false,
+    cameraRefused: Boolean = false,
+    onRestartDemo: () -> Unit = {},
+    onLive: () -> Unit = {},
     previewRoute: PreviewWalkingRoute = PreviewWalkingRoute(null),
     onReadPreview: (RouteStep) -> Unit = {},
     onRepeatInstruction: () -> Unit = {},
@@ -118,7 +121,7 @@ fun EyesFreeScreen(
     val instruction = if (kyrgyz) {
         progress.kyrgyzInstruction ?: KyrgyzSpeechText.render(progress.currentInstruction)
     } else {
-        progress.currentInstruction
+        localizedEyesFreeMessage(progress.currentInstruction)
     }
     val routeDetail = when {
         listening -> stringResource(R.string.ef_voice_listening)
@@ -134,6 +137,7 @@ fun EyesFreeScreen(
     }
     val visionDetail = when {
         !uiState.hasCameraPermission && cameraNeedsSettings -> stringResource(R.string.ef_camera_settings)
+        cameraRefused -> stringResource(R.string.scan_refused)
         !uiState.hasCameraPermission -> stringResource(R.string.ef_camera_permission)
         uiState.isVisionSnapshotPending -> stringResource(R.string.ef_camera_pending)
         uiState.lastSceneDescription.isNotBlank() -> localizedEyesFreeMessage(uiState.lastSceneDescription)
@@ -154,12 +158,29 @@ fun EyesFreeScreen(
             maxHeightDp = maxHeight.value.toInt(),
             fontScale = fontScale
         )
-        val actionHeight = layout.actionMinHeightDp.dp
+        val actionHeight = layout.actionMinHeightDp.coerceAtMost(132).dp
+
+        @Composable
+        fun ModeControls() {
+            ActionPair(layout.stackSecondaryControls) { live, demo ->
+                OutlinedButton(onClick = onLive, modifier = live, shape = MaterialTheme.shapes.medium,
+                    contentPadding = PaddingValues(8.dp)) {
+                    Text(stringResource(R.string.demo_live))
+                }
+                FilledTonalButton(onClick = onRestartDemo, modifier = demo, shape = MaterialTheme.shapes.medium,
+                    contentPadding = PaddingValues(8.dp)) {
+                    Text(stringResource(if (uiState.isMockCaneActive) R.string.demo_reset else R.string.demo_start))
+                }
+            }
+            if (uiState.isMockCaneActive) {
+                SimulationPresets(uiState.caneDistanceCm, onMockDistanceChanged)
+            }
+        }
 
         @Composable
         fun VoiceRouteAction(actionModifier: Modifier = Modifier) {
             EyesFreeAction(
-                title = stringResource(R.string.ef_voice_route),
+                title = stringResource(if (listening) R.string.voice_stop else R.string.ef_voice_route),
                 detail = routeDetail,
                 status = routeStatus,
                 icon = R.drawable.ic_eyes_free_mic,
@@ -168,8 +189,7 @@ fun EyesFreeScreen(
                 foreground = if (listening) colors.onTertiaryContainer else Color.White,
                 iconTint = if (listening) colors.onTertiaryContainer else Color.White,
                 outline = if (listening) colors.tertiary else RouteActionContainer,
-                enabled = !listening,
-                busyDescription = if (listening) stringResource(R.string.ef_voice_busy) else null,
+                enabled = true,
                 announceChanges = listening,
                 onClick = onVoiceRouteClick,
                 modifier = actionModifier
@@ -212,9 +232,7 @@ fun EyesFreeScreen(
                     ) {
                         EyesFreeHeader(speechLanguageControl)
                         CaneTelemetryPanel(uiState = uiState, stackMeta = layout.stackTelemetryMeta)
-                        if (uiState.isMockCaneActive) {
-                            SimulationPresets(uiState.caneDistanceCm, onMockDistanceChanged)
-                        }
+                        ModeControls()
                         RouteControls(
                             active = progress.isActive,
                             stacked = layout.stackSecondaryControls,
@@ -255,9 +273,7 @@ fun EyesFreeScreen(
                 ) {
                     EyesFreeHeader(speechLanguageControl)
                     CaneTelemetryPanel(uiState = uiState, stackMeta = layout.stackTelemetryMeta)
-                    if (uiState.isMockCaneActive) {
-                        SimulationPresets(uiState.caneDistanceCm, onMockDistanceChanged)
-                    }
+                    ModeControls()
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -297,11 +313,9 @@ fun EyesFreeScreen(
                 ) {
                     EyesFreeHeader(speechLanguageControl)
                     CaneTelemetryPanel(uiState = uiState, stackMeta = layout.stackTelemetryMeta)
-                    if (uiState.isMockCaneActive) {
-                        SimulationPresets(uiState.caneDistanceCm, onMockDistanceChanged)
-                    }
+                    ModeControls()
                     VoiceRouteAction()
-                    DescribeSceneAction()
+                    if (!progress.isActive) DescribeSceneAction()
                     RouteControls(
                         active = progress.isActive,
                         stacked = layout.stackSecondaryControls,
@@ -310,6 +324,7 @@ fun EyesFreeScreen(
                         onShowPreview = { showPreview = true },
                         onTypeAddress = { showTypedAddress = true }
                     )
+                    if (progress.isActive) DescribeSceneAction()
                     SecondaryControls(
                         stacked = layout.stackSecondaryControls,
                         indoorDemoAction = indoorDemoAction,
@@ -494,13 +509,14 @@ private fun SecondaryControls(
 
 @Composable
 private fun SimulationPresets(distance: Int?, onSet: (Int) -> Unit) {
-    val ky = isKyrgyzUi()
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
-            if (ky) "Симуляция · аралык" else "Симуляция · расстояние",
+            stringResource(R.string.demo_label),
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.semantics { heading() }
         )
+        Text(stringResource(if ((distance ?: 0) in 1..50) R.string.motor_on else R.string.motor_off),
+            style = MaterialTheme.typography.bodyMedium)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (cm in listOf(70, 55, 45)) {
                 val selected = cm == distance

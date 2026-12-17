@@ -146,7 +146,8 @@ class EyesFreeScreenTest {
         compose.setContent { TestScreen(state.value) }
 
         compose.onNodeWithContentDescription("Сонар. Нет эха").assertExists()
-        compose.onNodeWithText("Слушаю. Назовите адрес в Бишкеке.").assertIsNotEnabled()
+        compose.onNodeWithText("Слушаю. Назовите адрес в Бишкеке.").assertExists()
+        compose.onNode(hasText("Отменить ввод") and hasClickAction()).assertExists()
         compose.onNodeWithText("Нажмите, чтобы разрешить доступ к камере").assertExists()
 
         compose.runOnIdle {
