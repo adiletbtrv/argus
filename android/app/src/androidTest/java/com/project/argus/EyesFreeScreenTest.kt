@@ -28,6 +28,9 @@ import androidx.compose.ui.unit.dp
 import com.project.argus.domain.bluetooth.BluetoothConnectionStatus
 import com.project.argus.domain.navigation.RouteProgress
 import com.project.argus.ui.eyesfree.EyesFreeScreen
+import com.project.argus.ui.eyesfree.ScenePanel
+import com.project.argus.ui.main.VoiceOptions
+import com.project.argus.data.tts.VoiceState
 import com.project.argus.ui.main.MainUiState
 import com.project.argus.ui.theme.ArgusTheme
 import java.util.Locale
@@ -59,6 +62,45 @@ class EyesFreeScreenTest {
         compose.onNodeWithContentDescription("Токтоңуз, тоскоолдук бар. 45 сантиметр").assertExists()
         compose.onNodeWithText("Даректи үн менен айтуу").assertExists()
         compose.onNodeWithText("Алдымда эмне бар?").assertExists()
+    }
+
+    @Test
+    fun sceneResultOffersReplayRescanAndCloseAtLargeScale() {
+        var replay = 0
+        var scan = 0
+        var close = 0
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.5f)) {
+                ArgusTheme {
+                    ScenePanel(MainUiState(lastSceneDescription = "Темно. Добавьте света и повторите"),
+                        {}, {}, { scan++ }, { replay++ }, { close++ })
+                }
+            }
+        }
+        compose.onNodeWithText("Повторить описание").performScrollTo().assertHeightIsAtLeast(64.dp).performClick()
+        compose.onNodeWithText("Снять еще раз").assertIsDisplayed().assertHeightIsAtLeast(76.dp).performClick()
+        compose.onNodeWithText("Закрыть").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(listOf(1, 1, 1), listOf(replay, scan, close)) }
+    }
+
+    @Test
+    fun voiceChoiceAndRateChangeOnlyWhenSelected() {
+        var chosen = ""
+        var speed = 0f
+        compose.setContent {
+            ArgusTheme {
+                com.project.argus.ui.theme.ArgusSheet("Язык и голос", {}) {
+                    VoiceOptions(VoiceState(kyrgyz = true, kyrgyzReady = true, checking = false),
+                        {}, { chosen = it }, { speed = it }, {}, { true })
+                }
+            }
+        }
+        compose.onNodeWithText("Азамат").performScrollTo().performClick()
+        compose.onNodeWithText("Тез").performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals("Azamat", chosen)
+            assertEquals(1.2f, speed, 0.001f)
+        }
     }
 
     @Test
