@@ -13,4 +13,6 @@
     <string name="scan_refused">Доступ к камере запрещен. Нажмите, чтобы повторить.</string>
     <string name="voice_stop">Отменить ввод</string>
     <string name="all_actions">Все действия</string>
+    <string name="cane_source">Трость</string>
+    <string name="voice_language">Язык</string>
 </resources>

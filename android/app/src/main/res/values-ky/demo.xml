@@ -13,4 +13,6 @@
     <string name="scan_refused">Камерага уруксат жок. Кайра басыңыз.</string>
     <string name="voice_stop">Киргизүүнү токтотуу</string>
     <string name="all_actions">Бардык аракеттер</string>
+    <string name="cane_source">Таяк</string>
+    <string name="voice_language">Тил</string>
 </resources>

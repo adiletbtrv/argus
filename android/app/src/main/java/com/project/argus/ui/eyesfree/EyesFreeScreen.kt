@@ -2,7 +2,14 @@ package com.project.argus.ui.eyesfree
 
 import android.content.res.Configuration
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import com.project.argus.ui.theme.ArgusSheet
+import com.project.argus.ui.theme.OptionGroup
+import com.project.argus.ui.theme.tactileClick
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -161,10 +168,14 @@ fun EyesFreeScreen(
             maxHeightDp = maxHeight.value.toInt(),
             fontScale = fontScale
         )
-        val actionHeight = if (layout.mode == EyesFreeLayoutMode.TABLET_WIDE) layout.actionMinHeightDp.dp else 112.dp
+        val actionHeight = when {
+            layout.mode == EyesFreeLayoutMode.TABLET_WIDE -> layout.actionMinHeightDp.dp
+            progress.isActive || uiState.isMockCaneActive -> 124.dp
+            else -> layout.actionMinHeightDp.coerceAtMost(176).dp
+        }
         val spacious = !progress.isActive && !uiState.isMockCaneActive &&
             layout.mode == EyesFreeLayoutMode.STANDARD_PORTRAIT && fontScale <= 1.15f
-        val heroSize = if (spacious) (maxHeight * 0.22f).coerceIn(88.dp, 196.dp) else 56.dp
+        val heroSize = if (spacious) (maxHeight * 0.17f).coerceIn(72.dp, 152.dp) else 56.dp
 
         @Composable
         fun Status() {
@@ -186,11 +197,11 @@ fun EyesFreeScreen(
         fun MoreActions() {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 if (uiState.isMockCaneActive) {
-                    TextButton(onClick = onRestartDemo, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                    TextButton(onClick = tactileClick(action = onRestartDemo), modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.demo_reset), textAlign = TextAlign.Center)
                     }
                 }
-                TextButton(onClick = { showActions = true },
+                TextButton(onClick = tactileClick { showActions = true },
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.all_actions), textAlign = TextAlign.Center)
                 }
@@ -302,7 +313,7 @@ fun EyesFreeScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Status()
-                    if (spacious) Box(Modifier.height((this@BoxWithConstraints.maxHeight * 0.05f).coerceAtMost(48.dp)))
+                    if (spacious) Box(Modifier.height((this@BoxWithConstraints.maxHeight * 0.02f).coerceAtMost(18.dp)))
                     VoiceRouteAction()
                     ActiveRoute()
                     DescribeSceneAction()
@@ -313,30 +324,38 @@ fun EyesFreeScreen(
     }
 
     if (showActions) {
-        ModalBottomSheet(
-            onDismissRequest = { showActions = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp)) {
-                Text(stringResource(R.string.all_actions), style = MaterialTheme.typography.headlineSmall,
-                    modifier = Modifier.semantics { heading() }.padding(bottom = 12.dp))
-
-                @Composable
-                fun Action(label: String, run: () -> Unit) {
-                    TextButton(onClick = { showActions = false; run() },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-                        Text(label, Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleMedium)
-                    }
+        ArgusSheet(stringResource(R.string.all_actions), onClose = { showActions = false }) {
+            @Composable
+            fun Action(label: String, run: () -> Unit) {
+                TextButton(
+                    onClick = tactileClick { showActions = false; run() },
+                    shape = MaterialTheme.shapes.medium,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp)
+                ) {
+                    Text(label, Modifier.weight(1f), color = colors.onSurface,
+                        style = MaterialTheme.typography.titleMedium)
+                    Icon(painterResource(R.drawable.ic_forward), null, Modifier.size(20.dp))
                 }
-                if (!progress.isActive) {
+            }
+            if (!progress.isActive) {
+                OptionGroup(stringResource(R.string.ef_route)) {
                     Action(stringResource(R.string.ef_manual_address)) { showTypedAddress = true }
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant)
                     Action(stringResource(R.string.ef_preview_route)) { showPreview = true }
-                    HorizontalDivider()
                 }
+            }
+            OptionGroup(stringResource(R.string.cane_source)) {
                 Action(stringResource(R.string.demo_live), onLive)
-                if (!uiState.isMockCaneActive) Action(stringResource(R.string.demo_start), onRestartDemo)
-                Action(indoorDemoAction, onIndoorDemoClick)
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant)
                 Action(stringResource(R.string.ef_virtual_cane)) { showMockSheet = true }
+            }
+            OptionGroup(stringResource(R.string.ef_demo)) {
+                if (!uiState.isMockCaneActive) {
+                    Action(stringResource(R.string.demo_start), onRestartDemo)
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant)
+                }
+                Action(indoorDemoAction, onIndoorDemoClick)
             }
         }
     }
@@ -417,7 +436,7 @@ private fun RouteControls(stacked: Boolean, onStop: () -> Unit, onRepeat: () -> 
     val colors = MaterialTheme.colorScheme
     ActionPair(stacked) { first, second ->
         Button(
-            onClick = onStop,
+            onClick = tactileClick(action = onStop),
             modifier = first,
             shape = MaterialTheme.shapes.medium,
             colors = ButtonDefaults.buttonColors(
@@ -425,7 +444,7 @@ private fun RouteControls(stacked: Boolean, onStop: () -> Unit, onRepeat: () -> 
                 contentColor = colors.onErrorContainer
             )
         ) { Text(stringResource(R.string.ef_stop_route), textAlign = TextAlign.Center) }
-        TextButton(onClick = onRepeat, modifier = second) {
+        FilledTonalButton(onClick = tactileClick(action = onRepeat), modifier = second, shape = MaterialTheme.shapes.medium) {
             Text(stringResource(R.string.ef_repeat_step), textAlign = TextAlign.Center)
         }
     }
@@ -436,7 +455,7 @@ private fun ActionPair(
     stacked: Boolean,
     content: @Composable (Modifier, Modifier) -> Unit
 ) {
-    val touchTarget = Modifier.heightIn(min = 48.dp)
+    val touchTarget = Modifier.heightIn(min = 64.dp)
     if (stacked) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             content(touchTarget.fillMaxWidth(), touchTarget.fillMaxWidth())
@@ -463,7 +482,7 @@ private fun SimulationPresets(distance: Int?, onSet: (Int) -> Unit) {
                 val selected = cm == distance
                 val label = stringResource(R.string.ef_centimeters_spoken, cm)
                 FilledTonalButton(
-                    onClick = { onSet(cm) },
+                    onClick = tactileClick(selection = true) { onSet(cm) },
                     colors = if (selected) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors(),
                     modifier = Modifier.weight(1f).heightIn(min = 52.dp).semantics {
                         contentDescription = label
@@ -578,10 +597,15 @@ private fun EyesFreeAction(
 ) {
     val type = MaterialTheme.typography
     var focused by remember { mutableStateOf(false) }
+    val interactions = remember { MutableInteractionSource() }
+    val pressed by interactions.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.975f else 1f, label = "press")
     Surface(
-        onClick = onClick,
+        interactionSource = interactions,
+        onClick = tactileClick(action = onClick),
         enabled = enabled,
         modifier = modifier.fillMaxWidth().heightIn(min = minHeight)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
             .onFocusChanged { focused = it.isFocused }
             .semantics {
                 role = Role.Button
@@ -598,12 +622,22 @@ private fun EyesFreeAction(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(painterResource(icon), contentDescription = null, tint = iconTint,
-                modifier = Modifier.size(28.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(title, style = type.titleLarge)
-                if (status != null) Text(status, style = type.labelLarge)
-                Text(detail, style = type.bodyMedium)
+            if (status != null) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(status, style = type.labelLarge)
+                    Text(detail, style = type.titleLarge)
+                    Row(verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(painterResource(icon), null, Modifier.size(18.dp), tint = iconTint)
+                        Text(title, style = type.labelLarge)
+                    }
+                }
+            } else {
+                Icon(painterResource(icon), null, Modifier.size(32.dp), tint = iconTint)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(title, style = if (LocalDensity.current.fontScale >= 1.35f) type.titleLarge else type.headlineSmall)
+                    Text(detail, style = type.bodyMedium)
+                }
             }
         }
     }
