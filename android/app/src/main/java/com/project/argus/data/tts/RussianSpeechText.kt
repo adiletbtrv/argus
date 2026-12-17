@@ -1,7 +1,7 @@
 package com.project.argus.data.tts
 
 internal object RussianSpeechText {
-    private val centimeters = Regex("""\b(\d{1,3}) см\b""")
+    private val centimeters = Regex("""(?<!\d)(\d{1,3}) см(?![\p{L}\p{N}])""")
     private val chuy = Regex("""(?<![\p{L}\p{N}])Чүй(?![\p{L}\p{N}])""", RegexOption.IGNORE_CASE)
     private val alaToo = Regex("""(?<![\p{L}\p{N}])Ала[-\u2010-\u2011]Тоо(?![\p{L}\p{N}])""", RegexOption.IGNORE_CASE)
     private val gps = Regex("""(?<![\p{L}\p{N}])GPS(?![\p{L}\p{N}])""")
