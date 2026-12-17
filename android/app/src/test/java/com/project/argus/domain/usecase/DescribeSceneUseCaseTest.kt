@@ -16,8 +16,8 @@ class DescribeSceneUseCaseTest {
 
     @Test
     fun emptyOrNullFrame_returnsClearPathPrompt() {
-        assertEquals("Перед вами свободно", useCase(null))
-        assertEquals("Перед вами свободно", useCase(VisionFrameResult()))
+        assertEquals("Не удалось получить изображение", useCase(null))
+        assertEquals("Не удалось распознать объекты впереди", useCase(VisionFrameResult()))
     }
 
     @Test

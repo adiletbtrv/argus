@@ -12,7 +12,7 @@ import java.util.Locale
 class DescribeSceneUseCase {
 
     operator fun invoke(frame: VisionFrameResult?): String {
-        if (frame == null) return CLEAR_PATH_TEXT
+        if (frame == null) return "Не удалось получить изображение"
 
         val parts = ArrayList<String>(4)
 
@@ -52,7 +52,7 @@ class DescribeSceneUseCase {
             parts.add("$zoneWord $distWord $translated")
         }
 
-        if (parts.isEmpty()) return CLEAR_PATH_TEXT
+        if (parts.isEmpty()) return "Не удалось распознать объекты впереди"
 
         val joined = parts.joinToString(", ")
         return joined.replaceFirstChar { ch ->
@@ -61,7 +61,6 @@ class DescribeSceneUseCase {
     }
 
     companion object {
-        const val CLEAR_PATH_TEXT = "Перед вами свободно"
         private const val MAX_OBSTACLES = 2
     }
 }

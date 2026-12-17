@@ -169,4 +169,49 @@ class AudioPriorityRouterTest {
         assertTrue(defaultGateRouter.routeSonarDistance(36))
         assertEquals(2, haptics.count)
     }
+
+    @Test
+    fun routeSonarDistance_exactThresholds49_50_59_60cm_withPauseAbove1500ms() {
+        assertFalse(router.routeSonarDistance(60))
+        assertTrue(speech.calls.isEmpty())
+        assertEquals(0, haptics.count)
+
+        assertTrue(router.routeSonarDistance(59))
+        assertEquals("Стоп, препятствие 59 см" to true, speech.calls.last())
+        assertEquals(1, haptics.count)
+
+        nowMs += 1_600L
+        assertTrue(router.routeSonarDistance(50))
+        assertEquals("Стоп, препятствие 50 см" to true, speech.calls.last())
+        assertEquals(2, haptics.count)
+
+        nowMs += 1_600L
+        assertTrue(router.routeSonarDistance(49))
+        assertEquals("Стоп, препятствие 49 см" to true, speech.calls.last())
+        assertEquals(3, haptics.count)
+
+        nowMs += 1_600L
+        assertFalse(router.routeSonarDistance(60))
+        assertEquals(3, speech.calls.size)
+        assertEquals(3, haptics.count)
+    }
+
+    @Test
+    fun routeSonarDistance_49cm_preemptsOngoingP2AndP3WithUrgentHaptic() {
+        assertTrue(router.route("Поверните направо через 40 метров", AudioPriority.P2_NAVIGATION))
+        speech.currentlySpeaking = true
+
+        assertTrue(router.routeSonarDistance(49))
+        assertEquals("Стоп, препятствие 49 см" to true, speech.calls.last())
+        assertEquals(1, haptics.count)
+
+        nowMs += 1_600L
+        speech.currentlySpeaking = false
+        assertTrue(router.route("Прямо рядом стул", AudioPriority.P3_ON_DEMAND))
+        speech.currentlySpeaking = true
+
+        assertTrue(router.routeSonarDistance(49))
+        assertEquals("Стоп, препятствие 49 см" to true, speech.calls.last())
+        assertEquals(2, haptics.count)
+    }
 }
