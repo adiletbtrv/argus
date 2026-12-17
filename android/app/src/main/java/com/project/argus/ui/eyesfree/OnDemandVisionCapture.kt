@@ -1,5 +1,11 @@
 package com.project.argus.ui.eyesfree
 
+import android.graphics.Bitmap
+import androidx.camera.core.Preview
+import androidx.camera.view.PreviewView
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.runtime.remember
 import android.os.Handler
 import android.os.Looper
 import android.util.Size as AndroidSize
@@ -30,13 +36,19 @@ private const val REQUIRED_ANALYZED_FRAMES = 2
 
 @Composable
 fun OnDemandVisionCapture(
-    enabled: Boolean,
+    modifier: Modifier,
+    onPhoto: (Bitmap) -> Unit,
     onOneShotFrameAnalyzed: (VisionFrameResult) -> Unit,
     onCaptureError: (String) -> Unit = {}
 ) {
-    if (!enabled) return
 
     val context = LocalContext.current
+    val view = remember(context) { PreviewView(context).apply {
+        implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+        scaleType = PreviewView.ScaleType.FIT_CENTER
+        importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    } }
+    AndroidView(factory = { view }, modifier = modifier)
     val lifecycleOwner = LocalLifecycleOwner.current
     val currentCallback by rememberUpdatedState(onOneShotFrameAnalyzed)
     val currentErrorCallback by rememberUpdatedState(onCaptureError)
@@ -48,6 +60,8 @@ fun OnDemandVisionCapture(
         val finished = AtomicBoolean(false)
         val analyzerRef = AtomicReference<VisionAnalyzer?>(null)
         var provider: ProcessCameraProvider? = null
+        val preview = Preview.Builder().build().apply { setSurfaceProvider(view.surfaceProvider) }
+        var photo: Bitmap? = null
         var analysis: ImageAnalysis? = null
         var analyzedFrames = 0
 
@@ -60,7 +74,7 @@ fun OnDemandVisionCapture(
             analyzerRef.get()?.markClosing()
             analysis?.let { useCase ->
                 useCase.clearAnalyzer()
-                runCatching { provider?.unbind(useCase) }
+                runCatching { provider?.unbind(useCase, preview) }
             }
             analysis = null
             provider = null
@@ -102,7 +116,7 @@ fun OnDemandVisionCapture(
                     analyzer.analyze(frame)
                 }
             }
-            cameraProvider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, useCase)
+            cameraProvider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, useCase)
         }
 
         fun openCamera(analyzer: VisionAnalyzer) {
@@ -123,10 +137,19 @@ fun OnDemandVisionCapture(
 
         cameraExecutor.execute {
             val analyzer = runCatching {
-                VisionAnalyzer(context.applicationContext, requireObjectDetection = true) { result ->
-                    mainExecutor.execute {
-                        if (!finished.get() && ++analyzedFrames >= REQUIRED_ANALYZED_FRAMES && finish()) {
-                            currentCallback(result)
+                VisionAnalyzer(context.applicationContext, requireObjectDetection = true, onSnapshot = { bitmap ->
+                    if (!finished.get() && analyzedFrames + 1 == REQUIRED_ANALYZED_FRAMES) {
+                        photo = bitmap.copy(Bitmap.Config.ARGB_8888, false)
+                    }
+                }) { result ->
+                    // Pair the snapshot and detections on the same serial analyzer thread.
+                    if (++analyzedFrames == REQUIRED_ANALYZED_FRAMES) {
+                        val snapshot = photo
+                        mainExecutor.execute {
+                            if (finish()) {
+                                snapshot?.let(onPhoto)
+                                currentCallback(result)
+                            }
                         }
                     }
                 }

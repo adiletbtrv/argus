@@ -947,6 +947,37 @@ class MainViewModelTest {
         viewModel.onCameraPermissionResult(false)
         assertFalse(viewModel.uiState.value.isVisionSnapshotPending)
         viewModel.onOneShotFrameAnalyzed(frame.copy(frameWidth = 800))
-        assertEquals(frame, viewModel.uiState.value.latestFrameResult)
+        assertNull(viewModel.uiState.value.latestFrameResult)
+    }
+
+    @Test fun restartResetsMockTelemetryRouteAndOutstandingCapture() = runTest {
+        viewModel.restartDemo()
+        viewModel.onIndoorDemoButtonClicked()
+        viewModel.onMockDistanceChanged(45)
+        viewModel.onMockDirectionChanged(CaneDirection.RIGHT)
+        viewModel.onInitialPermissionCheck(true)
+        viewModel.onDescribeAheadRequested()
+        viewModel.restartDemo()
+        viewModel.onOneShotFrameAnalyzed(VisionFrameResult())
+        advanceUntilIdle()
+        val state = viewModel.uiState.value
+        assertTrue(state.isIndoorDemoActive && state.isMockCaneActive)
+        assertEquals(70, state.caneDistanceCm)
+        assertEquals(CaneDirection.CENTER, state.caneDirection)
+        assertEquals(0, state.routeProgress.currentStepIndex)
+        assertFalse(state.isSceneOpen)
+        assertTrue(state.lastSceneDescription.isEmpty())
+    }
+
+    @Test fun darkFrameAndClosedSceneDoNotReusePreviousResults() = runTest {
+        viewModel.onInitialPermissionCheck(true)
+        viewModel.onDescribeAheadRequested()
+        viewModel.onOneShotFrameAnalyzed(VisionFrameResult(lowLight = true))
+        assertEquals("Темно. Добавьте света и повторите", viewModel.uiState.value.lastSceneDescription)
+        viewModel.onDescribeAheadRequested()
+        viewModel.closeScene()
+        viewModel.onOneShotCaptureFailed("late")
+        assertFalse(viewModel.uiState.value.isSceneOpen)
+        assertTrue(viewModel.uiState.value.lastSceneDescription.isEmpty())
     }
 }

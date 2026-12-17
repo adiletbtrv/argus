@@ -21,6 +21,7 @@ data class MainUiState(
     val mockDistanceCm: Int = 120,
     val mockDirection: CaneDirection = CaneDirection.CENTER,
     val isListeningVoice: Boolean = false,
+    val isSceneOpen: Boolean = false,
     val isVisionSnapshotPending: Boolean = false,
     val lastSceneDescription: String = "",
     val statusBanner: String = ""

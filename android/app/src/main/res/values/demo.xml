@@ -1,0 +1,15 @@
+<resources>
+    <string name="scan_stop">Остановить камеру</string>
+    <string name="scan_live">Камера вживую</string>
+    <string name="scan_result">Результат анализа</string>
+    <string name="scan_again">Снять еще раз</string>
+    <string name="scan_repeat">Повторить описание</string>
+    <string name="demo_start">Запустить демо без трости</string>
+    <string name="demo_reset">Сбросить демо</string>
+    <string name="demo_live">Живое подключение</string>
+    <string name="demo_label">Демо · симуляция расстояния</string>
+    <string name="motor_on">Мотор трости · имитация импульсов</string>
+    <string name="motor_off">Мотор трости · имитация без вибрации</string>
+    <string name="scan_refused">Доступ к камере запрещен. Нажмите, чтобы повторить.</string>
+    <string name="voice_stop">Отменить ввод</string>
+</resources>

@@ -28,6 +28,7 @@ import com.project.argus.domain.usecase.EvaluateSensorFusionUseCase
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -59,11 +60,32 @@ class MainViewModel(
 
     private var initialReadySpoken = false
     private var voiceRouteJob: Job? = null
+    private var resumeJob: Job? = null
+
+    private fun handleDistance(distance: Int) {
+        if (distance <= 0) {
+            resumeJob?.cancel()
+            audioPriorityRouter.discardPendingTurn()
+        }
+        audioPriorityRouter.routeSonarDistance(distance)
+        if (distance in 1 until AudioPriorityRouter.CRITICAL_SONAR_THRESHOLD_CM) {
+            resumeJob?.cancel()
+        } else if (resumeJob?.isActive != true && audioPriorityRouter.resumePendingTurn()) {
+            resumeJob = viewModelScope.launch {
+                repeat(40) {
+                    delay(100)
+                    if (!audioPriorityRouter.resumePendingTurn()) return@launch
+                }
+                audioPriorityRouter.discardPendingTurn()
+            }
+        }
+    }
+
     private var latestLocation: GeoPoint? = null
 
     init {
         // Real Bluetooth cane telemetry stream
-        viewModelScope.launch(defaultDispatcher) {
+        viewModelScope.launch {
             bluetoothClient.telemetryFlow.collect { telemetry ->
                 if (_uiState.value.isMockCaneActive) return@collect
                 _uiState.update { current ->
@@ -73,13 +95,16 @@ class MainViewModel(
                     )
                 }
                 if (telemetry != null) {
-                    audioPriorityRouter.routeSonarDistance(telemetry.distanceCm)
+                    handleDistance(telemetry.distanceCm)
+                } else {
+                    audioPriorityRouter.discardPendingTurn()
+                    audioPriorityRouter.routeSonarDistance(0)
                 }
             }
         }
 
         // Real Bluetooth connection status
-        viewModelScope.launch(defaultDispatcher) {
+        viewModelScope.launch {
             bluetoothClient.connectionStatus.collect { status ->
                 if (_uiState.value.isMockCaneActive) return@collect
                 _uiState.update { current ->
@@ -89,7 +114,7 @@ class MainViewModel(
         }
 
         // Mock cane telemetry stream for emulator / live demo
-        viewModelScope.launch(defaultDispatcher) {
+        viewModelScope.launch {
             mockCaneSource.telemetryFlow.collect { telemetry ->
                 if (!_uiState.value.isMockCaneActive || telemetry == null) return@collect
                 _uiState.update { current ->
@@ -100,12 +125,12 @@ class MainViewModel(
                         mockDirection = telemetry.direction
                     )
                 }
-                audioPriorityRouter.routeSonarDistance(telemetry.distanceCm)
+                handleDistance(telemetry.distanceCm)
             }
         }
 
         // Mock cane connection status
-        viewModelScope.launch(defaultDispatcher) {
+        viewModelScope.launch {
             mockCaneSource.connectionStatus.collect { status ->
                 if (!_uiState.value.isMockCaneActive) return@collect
                 _uiState.update { current ->
@@ -140,6 +165,7 @@ class MainViewModel(
             it.copy(
                 hasCameraPermission = granted,
                 isScanning = granted,
+                isSceneOpen = granted && it.isSceneOpen,
                 isVisionSnapshotPending = granted && it.isVisionSnapshotPending
             )
         }
@@ -148,9 +174,9 @@ class MainViewModel(
     fun onCameraPermissionResult(granted: Boolean) {
         updateCameraPermission(granted)
         if (granted) {
-            speechOutput.speak("Камера доступна для описания по запросу.")
+            audioPriorityRouter.route("Камера доступна для описания по запросу.", AudioPriority.P3_ON_DEMAND)
         } else {
-            speechOutput.speak("Без доступа к камере описание недоступно. Маршруты работают.")
+            audioPriorityRouter.route("Без доступа к камере описание недоступно. Маршруты работают.", AudioPriority.P3_ON_DEMAND)
         }
     }
 
@@ -158,7 +184,7 @@ class MainViewModel(
         updateCameraPermission(granted)
         if (granted && !initialReadySpoken) {
             initialReadySpoken = true
-            speechOutput.speak("Система Argus готова к работе.")
+            audioPriorityRouter.route("Система Argus готова к работе.", AudioPriority.P3_ON_DEMAND)
         }
     }
 
@@ -177,8 +203,11 @@ class MainViewModel(
     }
 
     fun toggleMockCane(enabled: Boolean) {
+        if (enabled == _uiState.value.isMockCaneActive) return
+        resumeJob?.cancel()
+        audioPriorityRouter.reset()
+        speechOutput.stop()
         if (enabled) {
-            if (_uiState.value.isMockCaneActive) return
             mockCaneSource.updateTelemetry(70, CaneDirection.CENTER)
             _uiState.update { it.copy(isMockCaneActive = true) }
             mockCaneSource.connect()
@@ -195,7 +224,10 @@ class MainViewModel(
             }
         } else {
             mockCaneSource.disconnect()
-            val realTel = bluetoothClient.telemetryFlow.value
+            val realTel = bluetoothClient.telemetryFlow.value.takeIf {
+                bluetoothClient.connectionStatus.value == BluetoothConnectionStatus.CONNECTED
+            }
+            realTel?.let { handleDistance(it.distanceCm) }
             _uiState.update { current ->
                 current.copy(
                     isMockCaneActive = false,
@@ -235,6 +267,21 @@ class MainViewModel(
         }
     }
 
+    fun restartDemo() {
+        voiceRouteJob?.cancel()
+        indoorDemoController.stopDemo()
+        closeScene()
+        if (!_uiState.value.isMockCaneActive) {
+            toggleMockCane(true)
+        } else {
+            resumeJob?.cancel()
+            audioPriorityRouter.reset()
+            speechOutput.stop()
+            mockCaneSource.updateTelemetry(70, CaneDirection.CENTER)
+        }
+        onIndoorDemoButtonClicked()
+    }
+
     fun onIndoorDemoButtonClicked() {
         if (!indoorDemoController.isDemoRunning.value) {
             voiceRouteJob?.cancel()
@@ -261,7 +308,6 @@ class MainViewModel(
         voiceRouteJob?.cancel()
         voiceRouteJob = null
         indoorDemoController.stopDemo()
-        routeEngine.stopRoute()
         _uiState.update { it.copy(statusBanner = "") }
         audioPriorityRouter.route("Маршрут остановлен", AudioPriority.P3_ON_DEMAND)
     }
@@ -347,6 +393,20 @@ class MainViewModel(
         audioPriorityRouter.route(message, AudioPriority.P2_NAVIGATION)
     }
 
+    fun closeScene() {
+        if (!_uiState.value.isSceneOpen) return
+        audioPriorityRouter.cancel(AudioPriority.P3_ON_DEMAND)
+        _uiState.update { it.copy(isSceneOpen = false, isVisionSnapshotPending = false,
+            latestFrameResult = null, lastSceneDescription = "", validatedHazards = emptyList()) }
+    }
+
+    fun repeatScene() {
+        val state = _uiState.value
+        if (state.isSceneOpen && !state.isVisionSnapshotPending && state.lastSceneDescription.isNotEmpty()) {
+            audioPriorityRouter.route(state.lastSceneDescription, AudioPriority.P3_ON_DEMAND)
+        }
+    }
+
     fun onDescribeAheadRequested() {
         val current = _uiState.value
         if (!current.hasCameraPermission) {
@@ -356,13 +416,21 @@ class MainViewModel(
             return
         }
 
-        _uiState.update { it.copy(isVisionSnapshotPending = true) }
+        if (current.isVisionSnapshotPending) return
+        audioPriorityRouter.cancel(AudioPriority.P3_ON_DEMAND)
+        _uiState.update { it.copy(isSceneOpen = true, isVisionSnapshotPending = true,
+            latestFrameResult = null, lastSceneDescription = "", validatedHazards = emptyList()) }
     }
 
     fun onOneShotFrameAnalyzed(result: VisionFrameResult) {
         if (!_uiState.value.isVisionSnapshotPending) return
         val hazards = evaluateHazardsUseCase(result)
-        val description = describeSceneUseCase(result)
+        val description = when {
+            result.lowLight -> "Темно. Добавьте света и повторите"
+            result.spatialHazards.isEmpty() && result.obstacles.isNotEmpty() &&
+                result.obstacles.all { it.confidence < 0.55f } -> "Не уверен. Повторите съемку"
+            else -> describeSceneUseCase(result)
+        }
         _uiState.update {
             it.copy(
                 isVisionSnapshotPending = false,
@@ -457,7 +525,7 @@ class MainViewModel(
                     audioPriorityRouter = app.audioPriorityRouter,
                     routeEngine = app.routeEngine,
                     indoorDemoController = app.indoorDemoController,
-                    routeProvider = app.routeProvider,
+                    routeProvider = app.routeProvider.takeIf { com.project.argus.BuildConfig.ORS_API_KEY.isNotBlank() },
                     mockCaneSource = app.mockCaneSource,
                     describeSceneUseCase = app.describeSceneUseCase
                 )

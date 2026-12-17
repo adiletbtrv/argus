@@ -1,0 +1,15 @@
+<resources>
+    <string name="scan_stop">Камераны токтотуу</string>
+    <string name="scan_live">Түз көрсөтүү</string>
+    <string name="scan_result">Талдоонун жыйынтыгы</string>
+    <string name="scan_again">Кайра тартуу</string>
+    <string name="scan_repeat">Сүрөттөмөнү кайталоо</string>
+    <string name="demo_start">Таяксыз демону баштоо</string>
+    <string name="demo_reset">Демону кайра баштоо</string>
+    <string name="demo_live">Чыныгы таяк</string>
+    <string name="demo_label">Демо · аралыкты тууроо</string>
+    <string name="motor_on">Таяктын мотору · титирөөнү тууроо</string>
+    <string name="motor_off">Таяктын мотору · титирөө жок (демо)</string>
+    <string name="scan_refused">Камерага уруксат жок. Кайра басыңыз.</string>
+    <string name="voice_stop">Киргизүүнү токтотуу</string>
+</resources>

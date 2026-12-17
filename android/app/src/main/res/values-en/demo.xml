@@ -1,0 +1,15 @@
+<resources>
+    <string name="scan_stop">Stop camera</string>
+    <string name="scan_live">Live camera</string>
+    <string name="scan_result">Scan result</string>
+    <string name="scan_again">Scan again</string>
+    <string name="scan_repeat">Repeat description</string>
+    <string name="demo_start">Start demo without cane</string>
+    <string name="demo_reset">Reset demo</string>
+    <string name="demo_live">Live connection</string>
+    <string name="demo_label">Demo · simulated distance</string>
+    <string name="motor_on">Cane motor · simulated pulses</string>
+    <string name="motor_off">Cane motor · simulated off</string>
+    <string name="scan_refused">Camera access denied. Tap to retry.</string>
+    <string name="voice_stop">Cancel listening</string>
+</resources>

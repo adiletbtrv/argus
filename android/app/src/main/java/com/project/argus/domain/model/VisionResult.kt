@@ -68,5 +68,6 @@ data class VisionFrameResult(
     val rawLabels: List<String> = emptyList(),
     val frameWidth: Int = 0,
     val frameHeight: Int = 0,
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
+    val lowLight: Boolean = false
 )

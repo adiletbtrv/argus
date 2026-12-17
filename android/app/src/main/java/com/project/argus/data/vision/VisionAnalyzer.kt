@@ -22,6 +22,7 @@ class VisionAnalyzer(
     context: Context,
     private val processor: VisionProcessor = VisionResultProcessor(),
     private val requireObjectDetection: Boolean = false,
+    private val onSnapshot: ((Bitmap) -> Unit)? = null,
     private val onResult: (VisionFrameResult) -> Unit
 ) : ImageAnalysis.Analyzer, Closeable {
 
@@ -154,6 +155,15 @@ class VisionAnalyzer(
                 InputImage.fromMediaImage(checkNotNull(mediaImage), rotationDegrees)
             }
 
+            val dark = requireObjectDetection && checkNotNull(bitmap).let { frame ->
+                var sum = 0
+                for (x in 1..8) for (y in 1..8) {
+                    val rgb = frame.getPixel(x * frame.width / 9, y * frame.height / 9)
+                    sum += (android.graphics.Color.red(rgb) + 2 * android.graphics.Color.green(rgb) +
+                        android.graphics.Color.blue(rgb)) / 4
+                }
+                sum < 24 * 64
+            }
             imageLabeler.process(inputImage).addOnCompleteListener { task ->
                 val frameResult = try {
                     if (isClosed.get() || !task.isSuccessful) return@addOnCompleteListener
@@ -167,7 +177,9 @@ class VisionAnalyzer(
                             imageWidth = imageWidth,
                             imageHeight = imageHeight,
                             timestamp = currentTimestamp
-                        )
+                        ).also {
+                            if (requireObjectDetection) onSnapshot?.invoke(checkNotNull(bitmap))
+                        }
                     }
                 } catch (_: Exception) {
                     // A later frame can succeed. The snapshot owner bounds the total wait.
@@ -176,7 +188,7 @@ class VisionAnalyzer(
                     releaseFrame()
                 }
 
-                if (!isClosed.get()) onResult(frameResult)
+                if (!isClosed.get()) onResult(frameResult.copy(lowLight = dark))
             }
             delegatedToLabeler = true
         } catch (_: Exception) {
