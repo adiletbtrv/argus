@@ -6,10 +6,10 @@ import org.junit.Test
 
 class VoiceRouteInputTest {
     @Test
-    fun usesKyrgyzForKyrgyzUiAndRussianOtherwise() {
+    fun recognitionFollowsTheSelectedLanguage() {
         assertEquals("ky-KG", voiceRouteLanguageTag("ky"))
         assertEquals("ru-RU", voiceRouteLanguageTag("ru"))
-        assertEquals("ru-RU", voiceRouteLanguageTag("en"))
+        assertEquals("en-US", voiceRouteLanguageTag("en"))
     }
 
     @Test

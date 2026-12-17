@@ -1,6 +1,7 @@
 package com.project.argus.data.tts
 
 internal object RussianSpeechText {
+    private val centimeters = Regex("""\b(\d{1,3}) см\b""")
     private val chuy = Regex("""(?<![\p{L}\p{N}])Чүй(?![\p{L}\p{N}])""", RegexOption.IGNORE_CASE)
     private val alaToo = Regex("""(?<![\p{L}\p{N}])Ала[-\u2010-\u2011]Тоо(?![\p{L}\p{N}])""", RegexOption.IGNORE_CASE)
     private val gps = Regex("""(?<![\p{L}\p{N}])GPS(?![\p{L}\p{N}])""")
@@ -29,7 +30,16 @@ internal object RussianSpeechText {
                 }
             }
         }
-        return gps.replace(roads, "джи пи эс")
+        return centimeters.replace(gps.replace(roads, "джи пи эс")) { match ->
+            val n = match.groupValues[1].toInt()
+            val unit = when {
+                n % 100 in 11..14 -> "сантиметров"
+                n % 10 == 1 -> "сантиметр"
+                n % 10 in 2..4 -> "сантиметра"
+                else -> "сантиметров"
+            }
+            "$n $unit"
+        }
     }
 
     private data class RoadForms(val nominative: String, val dative: String, val genitive: String)

@@ -69,7 +69,7 @@ internal fun RoutePreviewDialog(
                             Text(stringResource(R.string.ef_preview_step, index + 1, route.steps.size), color = MaterialTheme.colorScheme.primary)
                             Text(
                                 if (kyrgyz) step.kyrgyzInstruction ?: KyrgyzSpeechText.render(step.instruction)
-                                else step.instruction,
+                                else localizedEyesFreeMessage(step.instruction),
                                 announcement,
                                 style = MaterialTheme.typography.titleLarge
                             )

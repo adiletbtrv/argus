@@ -20,7 +20,11 @@ internal enum class VoiceRouteError {
 }
 
 internal fun voiceRouteLanguageTag(appLanguage: String): String =
-    if (appLanguage.equals("ky", ignoreCase = true)) "ky-KG" else "ru-RU"
+    when (appLanguage.lowercase()) {
+        "ky" -> "ky-KG"
+        "en" -> "en-US"
+        else -> "ru-RU"
+    }
 
 internal fun voiceRouteCandidates(results: List<String>?): List<String> =
     results.orEmpty().asSequence().map(String::trim).filter(String::isNotBlank)

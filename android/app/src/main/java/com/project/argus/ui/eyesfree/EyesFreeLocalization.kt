@@ -5,6 +5,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.core.os.ConfigurationCompat
 import com.project.argus.R
+import com.project.argus.data.tts.EnglishSpeechText
 import com.project.argus.data.tts.KyrgyzSpeechText
 
 @Composable
@@ -13,7 +14,8 @@ internal fun isKyrgyzUi(): Boolean =
 
 @Composable
 internal fun localizedEyesFreeMessage(message: String): String {
-    if (!isKyrgyzUi()) return message
+    val english = LocalConfiguration.current.locales[0].language == "en"
+    if (!english && !isKyrgyzUi()) return message
     return when (message) {
         "Заполните оба адреса" -> stringResource(R.string.ef_preview_both_addresses)
         "Онлайн-маршруты недоступны. Попробуйте демо-маршрут." -> stringResource(R.string.ef_preview_unavailable)
@@ -27,7 +29,7 @@ internal fun localizedEyesFreeMessage(message: String): String {
                 stringResource(R.string.ef_search_status, message.removePrefix("Поиск маршрута: "))
             message.startsWith("Маршрут: ") ->
                 stringResource(R.string.ef_ready_status, message.removePrefix("Маршрут: "))
-            else -> KyrgyzSpeechText.render(message)
+            else -> if (english) EnglishSpeechText.render(message) else KyrgyzSpeechText.render(message)
         }
     }
 }

@@ -25,6 +25,8 @@ data class VoiceState(
     val annaReady: Boolean = false,
     val androidReady: Boolean = false,
     val kyrgyzReady: Boolean = false,
+    val english: Boolean = false,
+    val englishVoice: String? = null,
     val kyrgyz: Boolean = false,
     val profile: String = "Nazgul",
     val speed: Float = 1f,
@@ -51,7 +53,8 @@ class AndroidVoiceAlertService(
     private val prefs = app.getSharedPreferences("speech", Context.MODE_PRIVATE)
     private val main = Handler(Looper.getMainLooper())
     private val current = MutableStateFlow(VoiceState(
-        kyrgyz = prefersKyrgyz(app),
+        english = prefersEnglish(app),
+        kyrgyz = !prefersEnglish(app) && prefersKyrgyz(app),
         preferredRussian = prefs.getString("selectedRussianV2", null),
         profile = if (prefs.getString("profile", "") == "Azamat") "Azamat" else "Nazgul",
         speed = prefs.getFloat("speed", 1f)
@@ -146,20 +149,22 @@ class AndroidVoiceAlertService(
         if (closed || pending !== client) return
         pending = null
         val preferred = current.value.preferredRussian
-        val voices = runCatching {
+        val installed = runCatching {
             client.voices.orEmpty().filter {
-                it.locale.language == "ru" && !it.isNetworkConnectionRequired &&
+                !it.isNetworkConnectionRequired &&
                     TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty()
             }.sortedWith(compareByDescending<Voice> { it.name == preferred }
                 .thenByDescending { it.quality }.thenBy { it.latency }.thenBy { it.name })
         }.getOrDefault(emptyList())
+        val voices = installed.filter { it.locale.language == "ru" }
+        val english = installed.firstOrNull { it.locale.language == "en" && status == TextToSpeech.SUCCESS }
         val ready = status == TextToSpeech.SUCCESS && runCatching {
             voices.any { client.setVoice(it) == TextToSpeech.SUCCESS } ||
                 (client.setLanguage(Locale.forLanguageTag("ru-RU")) >= TextToSpeech.LANG_AVAILABLE &&
                     client.voice?.let { it.locale.language == "ru" && !it.isNetworkConnectionRequired &&
                         TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty() } == true)
         }.getOrDefault(false)
-        if (!ready) {
+        if (!ready && english == null) {
             client.shutdown()
             return
         }
@@ -167,16 +172,16 @@ class AndroidVoiceAlertService(
         client.setOnUtteranceProgressListener(listener)
         client.setSpeechRate(current.value.speed)
         russian = client
-        current.value = current.value.copy(androidReady = true,
-            androidVoices = (listOfNotNull(client.voice?.name) + voices.map { it.name }).distinct())
+        current.value = current.value.copy(androidReady = ready, englishVoice = english?.name,
+            androidVoices = (listOfNotNull(client.voice?.name?.takeIf { ready }) + voices.map { it.name }).distinct())
     }
 
     @Synchronized
-    fun select(ky: Boolean) {
-        if (closed || current.value.kyrgyz == ky) return
+    fun select(ky: Boolean, english: Boolean = false) {
+        if (closed) return
         if (speaking.isEmpty()) cooldownPolicy.reset()
-        prefs.edit().putBoolean("kyrgyz", ky).apply()
-        current.value = current.value.copy(kyrgyz = ky)
+        prefs.edit().putBoolean("kyrgyz", ky).putBoolean("english", english).apply()
+        current.value = current.value.copy(kyrgyz = ky, english = english)
     }
 
     @Synchronized
@@ -231,6 +236,9 @@ class AndroidVoiceAlertService(
             speaking.clear()
         }
         val id = "argus-${++sequence}"
+        if (current.value.english && current.value.englishVoice != null &&
+            speakSystem(EnglishSpeechText.render(trimmed), current.value.englishVoice, urgent, id)
+        ) return
         if (useEmbedded) {
             speaking.add(id)
             val player = if (useKyrgyz) embedded else anna
@@ -260,10 +268,23 @@ class AndroidVoiceAlertService(
     }
 
     private fun speakRussian(text: String, urgent: Boolean, id: String) {
-        val mode = if (urgent) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-        if (russian?.speak(RussianSpeechText.normalize(text), mode, null, id) == TextToSpeech.SUCCESS) {
-            speaking.add(id)
+        if (current.value.androidReady) {
+            speakSystem(RussianSpeechText.normalize(text),
+                current.value.russianVoice?.takeUnless { it == VoiceState.ANNA }
+                    ?: current.value.androidVoices.firstOrNull(), urgent, id)
         }
+    }
+
+    private fun speakSystem(text: String, name: String?, urgent: Boolean, id: String): Boolean {
+        val client = russian ?: return false
+        if (client.voice?.name != name) {
+            val selected = client.voices.orEmpty().firstOrNull { it.name == name } ?: return false
+            if (client.setVoice(selected) != TextToSpeech.SUCCESS) return false
+        }
+        val mode = if (urgent) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+        if (client.speak(text, mode, null, id) != TextToSpeech.SUCCESS) return false
+        speaking.add(id)
+        return true
     }
 
     @Synchronized
@@ -293,6 +314,9 @@ class AndroidVoiceAlertService(
     }
 
     companion object {
+        fun prefersEnglish(context: Context): Boolean =
+            context.getSharedPreferences("speech", Context.MODE_PRIVATE).getBoolean("english", false)
+
         fun prefersKyrgyz(context: Context): Boolean =
             context.getSharedPreferences("speech", Context.MODE_PRIVATE)
                 .getBoolean("kyrgyz", context.resources.configuration.locales[0].language == "ky")
