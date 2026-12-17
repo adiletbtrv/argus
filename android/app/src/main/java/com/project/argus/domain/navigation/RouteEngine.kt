@@ -9,13 +9,17 @@ import kotlinx.coroutines.flow.asStateFlow
 // Manages active turn-by-turn walking route progression and announces instructions at P2 priority.
 class RouteEngine(
     private val audioRouter: AudioPriorityRouter,
-    private val stepArrivalRadiusMeters: Double = DEFAULT_STEP_ARRIVAL_RADIUS_METERS
+    private val stepArrivalRadiusMeters: Double = DEFAULT_STEP_ARRIVAL_RADIUS_METERS,
+    private val preferKyrgyz: () -> Boolean = { false }
 ) {
     private val lock = Any()
     private var activeRoute: NavigationRoute? = null
 
     private val _progress = MutableStateFlow(RouteProgress())
     val progress: StateFlow<RouteProgress> = _progress.asStateFlow()
+
+    fun spokenStep(step: RouteStep): String =
+        if (preferKyrgyz()) step.kyrgyzInstruction ?: step.instruction else step.instruction
 
     fun startRoute(route: NavigationRoute) {
         val prompt: String
@@ -27,18 +31,20 @@ class RouteEngine(
                     isActive = false,
                     destinationName = route.destinationName,
                     currentInstruction = prompt,
+                    kyrgyzInstruction = null,
                     hasArrived = true
                 )
             } else {
                 val firstStep = route.steps.first()
                 activeRoute = route
-                prompt = "Маршрут до ${route.destinationName}. ${firstStep.instruction}"
+                prompt = "Маршрут до ${route.destinationName}. ${spokenStep(firstStep)}"
                 _progress.value = RouteProgress(
                     isActive = true,
                     destinationName = route.destinationName,
                     currentStepIndex = 0,
                     totalSteps = route.steps.size,
                     currentInstruction = firstStep.instruction,
+                    kyrgyzInstruction = firstStep.kyrgyzInstruction,
                     distanceToNextMeters = firstStep.distanceMeters,
                     hasArrived = false
                 )
@@ -69,16 +75,18 @@ class RouteEngine(
                     updatedState = current.copy(
                         currentStepIndex = nextIndex,
                         currentInstruction = nextStep.instruction,
+                        kyrgyzInstruction = nextStep.kyrgyzInstruction,
                         distanceToNextMeters = nextDist,
                         hasArrived = false
                     )
-                    promptToSpeak = nextStep.instruction
+                    promptToSpeak = spokenStep(nextStep)
                 } else {
                     val arrivedPrompt = "Вы прибыли: ${route.destinationName}"
                     activeRoute = null
                     updatedState = current.copy(
                         isActive = false,
                         currentInstruction = arrivedPrompt,
+                        kyrgyzInstruction = null,
                         distanceToNextMeters = 0.0,
                         hasArrived = true
                     )
@@ -114,16 +122,18 @@ class RouteEngine(
                 updatedState = current.copy(
                     currentStepIndex = nextIndex,
                     currentInstruction = nextStep.instruction,
+                    kyrgyzInstruction = nextStep.kyrgyzInstruction,
                     distanceToNextMeters = nextStep.distanceMeters,
                     hasArrived = false
                 )
-                promptToSpeak = nextStep.instruction
+                promptToSpeak = spokenStep(nextStep)
             } else {
                 val arrivedPrompt = "Вы прибыли: ${route.destinationName}"
                 activeRoute = null
                 updatedState = current.copy(
                     isActive = false,
                     currentInstruction = arrivedPrompt,
+                    kyrgyzInstruction = null,
                     distanceToNextMeters = 0.0,
                     hasArrived = true
                 )
@@ -145,7 +155,8 @@ class RouteEngine(
             if ((!current.isActive && !current.hasArrived) || current.currentInstruction.isBlank()) {
                 null
             } else {
-                current.currentInstruction
+                activeRoute?.steps?.getOrNull(current.currentStepIndex)?.let(::spokenStep)
+                    ?: current.currentInstruction
             }
         } ?: return false
 

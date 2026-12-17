@@ -30,6 +30,7 @@ SKIP_DIRS = {
     ".gradle",
     ".idea",
     "__pycache__",
+    "node_modules",
 }
 
 FORBIDDEN_TYPOGRAPHY = {

@@ -19,15 +19,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import com.project.argus.domain.navigation.PreviewWalkingRoute
 import com.project.argus.domain.model.CaneDirection
 import com.project.argus.domain.model.VisionFrameResult
 import com.project.argus.domain.navigation.GeoPoint
 import com.project.argus.ui.eyesfree.EyesFreeScreen
 import com.project.argus.ui.eyesfree.LocationTracker
 import com.project.argus.ui.eyesfree.OnDemandVisionCapture
+import com.project.argus.ui.eyesfree.VoiceDestinationReview
+import com.project.argus.ui.eyesfree.VoiceRouteError
 import com.project.argus.ui.eyesfree.rememberVoiceRouteController
 
 // Screen-level host requesting runtime permissions non-blockingly and presenting EyesFreeScreen.
@@ -48,12 +54,18 @@ fun MainScreen(
     onToggleMockCane: (Boolean) -> Unit = {},
     onMockDistanceChanged: (Int) -> Unit = {},
     onMockDirectionChanged: (CaneDirection) -> Unit = {},
+    previewRoute: PreviewWalkingRoute = PreviewWalkingRoute(null),
+    onReadPreview: (com.project.argus.domain.navigation.RouteStep) -> Unit = {},
+    onRepeatInstruction: () -> Unit = {},
+    speechLanguageControl: @Composable () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val activity = LocalActivity.current
     var cameraRequestCompleted by rememberSaveable { mutableStateOf(false) }
-    var showManualAddressDialog by rememberSaveable { mutableStateOf(false) }
+    val appLanguage = LocalConfiguration.current.locales[0].language
+    var voiceCandidates by rememberSaveable(appLanguage) { mutableStateOf<ArrayList<String>?>(null) }
+    var voiceError by rememberSaveable(appLanguage) { mutableStateOf<VoiceRouteError?>(null) }
 
     fun isGranted(permission: String): Boolean {
         return ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
@@ -76,8 +88,6 @@ fun MainScreen(
 
     val startupPermissions = remember {
         buildList {
-            add(Manifest.permission.CAMERA)
-            add(Manifest.permission.RECORD_AUDIO)
             add(Manifest.permission.ACCESS_FINE_LOCATION)
             add(Manifest.permission.ACCESS_COARSE_LOCATION)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -87,10 +97,20 @@ fun MainScreen(
     }
 
     val voiceController = rememberVoiceRouteController(
+        appLanguage = appLanguage,
         onListeningChanged = onVoiceListeningChanged,
-        onDestinationRecognized = onVoiceDestinationRecognized,
-        onUnavailable = { showManualAddressDialog = true }
+        onDestinationRecognized = { voiceCandidates = ArrayList(it) },
+        onError = { voiceError = it }
     )
+
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        voiceController.destroy()
+    }
+
+    fun dismissVoiceReview() {
+        voiceCandidates = null
+        voiceError = null
+    }
 
     val audioPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -98,7 +118,7 @@ fun MainScreen(
         if (granted) {
             voiceController.startListening()
         } else {
-            showManualAddressDialog = true
+            voiceError = VoiceRouteError.MICROPHONE_PERMISSION
         }
     }
 
@@ -121,7 +141,6 @@ fun MainScreen(
     val multiplePermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
-        val cameraGranted = permissions[Manifest.permission.CAMERA] ?: isGranted(Manifest.permission.CAMERA)
         val bluetoothGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             permissions[Manifest.permission.BLUETOOTH_CONNECT] ?: hasBluetoothPermission()
         } else {
@@ -130,8 +149,6 @@ fun MainScreen(
         hasLocationPermission = (permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true) ||
             (permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true) ||
             hasAnyLocationPermission()
-        if (Manifest.permission.CAMERA in permissions) cameraRequestCompleted = true
-        onPermissionResult(cameraGranted)
         onBluetoothPermissionResult(bluetoothGranted)
     }
 
@@ -162,8 +179,15 @@ fun MainScreen(
                     audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                 }
             },
-            onManualDestinationSubmit = onVoiceDestinationRecognized,
+            onManualDestinationSubmit = {
+                voiceController.destroy()
+                onVoiceDestinationRecognized(it)
+            },
             onStopRouteClick = onStopRouteClicked,
+            previewRoute = previewRoute,
+            speechLanguageControl = speechLanguageControl,
+            onReadPreview = onReadPreview,
+            onRepeatInstruction = onRepeatInstruction,
             onDescribeAheadClick = {
                 if (isGranted(Manifest.permission.CAMERA)) {
                     if (!uiState.hasCameraPermission) {
@@ -185,10 +209,20 @@ fun MainScreen(
             onToggleMockCane = onToggleMockCane,
             onMockDistanceChanged = onMockDistanceChanged,
             onMockDirectionChanged = onMockDirectionChanged,
-            cameraNeedsSettings = cameraNeedsSettings,
-            showManualAddressDialog = showManualAddressDialog,
-            onDismissManualAddressDialog = { showManualAddressDialog = false }
+            cameraNeedsSettings = cameraNeedsSettings
         )
+
+        if (voiceCandidates != null || voiceError != null) {
+            VoiceDestinationReview(
+                candidates = voiceCandidates.orEmpty(),
+                error = voiceError,
+                onConfirm = { destination ->
+                    dismissVoiceReview()
+                    onVoiceDestinationRecognized(destination)
+                },
+                onDismiss = ::dismissVoiceReview
+            )
+        }
 
         OnDemandVisionCapture(
             enabled = uiState.hasCameraPermission && uiState.isVisionSnapshotPending,

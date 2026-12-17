@@ -1,11 +1,11 @@
 # Argus Android Application
 
-> Мобильный голосовой навигатор Eyes-Free (адаптация WeWALK Smart Cane 2) и ассистент компьютерного зрения для незрячих и слабовидящих пользователей на базе Jetpack Compose, HeiGIT / OpenRouteService, CameraX, MediaPipe Tasks и ML Kit.
+> Мобильный голосовой навигатор Eyes-Free (адаптация WeWALK Smart Cane 2) и ассистент компьютерного зрения для незрячих и слабовидящих пользователей на базе Jetpack Compose, HeiGIT / OpenRouteService, CameraX, LiteRT и ML Kit.
 
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-7F52FF?style=flat&logo=kotlin&logoColor=white)](https://kotlinlang.org/)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3DDC84?style=flat&logo=android&logoColor=white)](https://developer.android.com/)
 [![Compose](https://img.shields.io/badge/Jetpack%20Compose-BOM%202026.02.01-4285F4?style=flat&logo=jetpackcompose&logoColor=white)](https://developer.android.com/compose)
-[![MediaPipe](https://img.shields.io/badge/MediaPipe-Tasks%20Vision%201.1.1-00796B?style=flat&logo=google&logoColor=white)](https://ai.google.dev/edge/mediapipe/solutions/vision/object_detector)
+[![LiteRT](https://img.shields.io/badge/LiteRT-1.4.2-00796B?style=flat&logo=google&logoColor=white)](https://developers.google.com/edge/litert/android)
 [![ML Kit](https://img.shields.io/badge/ML%20Kit-Image%20Labeling-FBBC04?style=flat&logo=google&logoColor=white)](https://developers.google.com/ml-kit)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg?style=flat)](../LICENSE)
 
@@ -13,9 +13,23 @@
 
 Android-приложение системы **Argus** объединяет одностороннюю телеметрию умной трости (Bluetooth Classic SPP) с голосовым навигатором **Eyes-Free** (`AudioPriorityRouter`, HeiGIT / OpenRouteService `RouteEngine`, живой GPS `LocationTracker`, локальный `IndoorDemoController`, виртуальная трость `MockCaneSource`) и локальным компьютерным зрением по запросу (`OnDemandVisionCapture` + `DescribeSceneUseCase` `"Что передо мной?"` на 23 навигационных классах COCO + ML Kit).
 
-Весь анализ изображений (`EfficientDet-Lite0` int8 и ML Kit) выполняется **100% локально на устройстве** - видеокадры никогда не передаются в сеть. Интернет-соединение (`INTERNET`) используется только для текстового геокодирования и построения пешего маршрута через единый HeiGIT API при заданном `ORS_API_KEY` (с автоматическим офлайн-фолбэком на `IndoorDemoController`). Приложение входит в состав общего репозитория [Argus](../README.md) и может работать как в паре с аппаратной тростью, так и автономно в эмуляторе AVD.
+Весь анализ изображений (`EfficientDet-Lite2` int8 и ML Kit) выполняется **100% локально на устройстве** - видеокадры никогда не передаются в сеть. Интернет-соединение (`INTERNET`) используется только для текстового геокодирования и построения пешего маршрута через единый HeiGIT API при заданном `ORS_API_KEY` (для офлайн-показа есть отдельный демо-маршрут). Приложение входит в состав общего репозитория [Argus](../README.md) и может работать как в паре с аппаратной тростью, так и автономно в эмуляторе AVD.
 
 ---
+
+
+## Язык подсказок и проверка без выхода на улицу
+
+Откройте "Голос" - "Кыргызча". Интерфейс, подсказки и запрос диктовки адреса меняются вместе. В "Үн" выберите "Назгүл" или "Азамат", темп и "Угуп көрүү". Оба голоса распаковываются из APK в закрытое хранилище при первом запуске. Отдельное приложение и сеть для синтеза не нужны. Для русского языка в APK есть голос "Анна". Откройте "Голос", выберите "Русский" и нажмите "Прослушать". Установленные офлайн-голоса Android можно выбрать отдельно. Системные настройки TalkBack сохраняются.
+
+Диктовка использует системный SpeechRecognizer, который может обращаться к сети. Проверьте разрешение микрофона, поддержку ky-KG и отказ от доступа. Перед поиском подтвердите или исправьте адрес. Если распознавание недоступно, введите адрес вручную.
+
+Внутренняя сборка для проверки. До публикации проверьте лицензии данных и нативного движка, соберите JNI с поддержкой страниц 16 КБ, проверьте чистую установку на ARM, TalkBack и прерывание маршрута на реальной трости. См. app/src/main/assets/rhvoice/NOTICE.txt.
+
+- Включите демо-маршрут. Прослушайте пять шагов и повторите один из них. На активном шаге переведите имитацию трости с 90 на 45 см. Фраза "Токтоңуз!" должна прервать маршрут, одновременно проверьте вибрацию. Отключите имитацию перед проверкой настоящей трости.
+- В "Обзоре маршрута" укажите два разных адреса. Нужны интернет и ключ ORS. Для озвучки используются [коды маневров ORS](https://giscience.github.io/openrouteservice/api-reference/endpoints/directions/instruction-types), название дороги, расстояние и направление старта. Для неизвестного кода сохраняется исходная инструкция. Ведение при обзоре не запускается.
+- Убедитесь, что смена языка не сдвигает текущий шаг. Проверьте сохранение языка после перезапуска. Проверьте названия Чүй, Ала-Тоо и Өрүк с носителем кыргызского языка.
+- Включите TalkBack, увеличьте системный шрифт до 200%, пройдите экран свайпами в обеих ориентациях. Проверьте ввод без микрофона, повтор, остановку, отказ в доступе к камере и возврат из настроек. Проверяйте речь и доступность на устройстве перед полевым тестом.
 
 ## Содержание
 
@@ -46,7 +60,7 @@ Android-приложение системы **Argus** объединяет од�
 
 ## Статус проекта
 
-Текущая стадия: готовность к финальной защите (**версия 1.0, versionCode 1**, **182 модульных JVM-теста в 24 наборах** + 8 инструментальных тестов).
+Текущая стадия: локальная сборка для стенда (**версия 1.0, versionCode 1**, **203 модульных JVM-теста в 30 наборовх** + 15 инструментальных тестов).
 
 | Функция | Реализация | Состояние |
 |:---|:---|:---:|
@@ -55,16 +69,26 @@ Android-приложение системы **Argus** объединяет од�
 | **Локальный демо-маршрут и виртуальная трость** | `IndoorDemoController` (маршрут по Бишкеку / Ала-Тоо для защиты без GPS с живым P1 сонаром) и `MockCaneSource` (`5..200 см` + `LEFT`/`CENTER`/`RIGHT` для AVD) | Реализовано, покрыто тестами |
 | **Главный экран `EyesFreeScreen` и адаптивный `EyesFreeLayout`** | Палитра Argus Digital Twin, режимы `COMPACT_PORTRAIT`, `STANDARD_PORTRAIT`, `LANDSCAPE_TWO_PANE` и `TABLET_WIDE`, edge-to-edge отступы, состояния сонара и Bluetooth, `FLAG_KEEP_SCREEN_ON` | Реализовано, покрыто тестами |
 | **Однокадровый захват (`OnDemandVisionCapture`, `DescribeSceneUseCase`)** | CameraX `ImageAnalysis` (`640x480`, `YUV_420_888`) привязывается строго на 1 кадр, защищен `runCatching` (включая `UnsatisfiedLinkError` на `x86_64` AVD), мгновенно освобождает камеру и `VisionAnalyzer` | Реализовано, покрыто тестами |
-| **Детекция объектов (23 класса COCO), фильтры и трекинг** | MediaPipe Tasks Vision (`EfficientDet-Lite0` int8, порог `0.45`, `maxResults = 7`) + `ObstacleCatalog` (`dangerPriority` `1..3`) + `BitmapAppearanceExtractor` + `PersonShadowFilter` + `ClothingAnimalDisambiguator` + `TemporalObjectTracker` | Реализовано, покрыто тестами |
+| **Детекция объектов (23 класса COCO), фильтры и трекинг** | LiteRT (`EfficientDet-Lite2` int8, порог `0.45`, до 25 выходных кандидатов) + `ObstacleCatalog` (`dangerPriority` `1..3`) + `BitmapAppearanceExtractor` + `PersonShadowFilter` + `ClothingAnimalDisambiguator` + `TemporalObjectTracker` | Реализовано, покрыто тестами |
 | **Классификация окружения и Sensor Fusion** | Google ML Kit Image Labeling + `HazardClassifier` (лестницы с мебельной защитой, стены, двери) + 5-уровневый арбитраж (`EvaluateHazardsUseCase` + `EvaluateSensorFusionUseCase`) | Реализовано, покрыто тестами |
-| **Озвучка TTS, Bluetooth SPP и виброотклик** | Android TTS (`Locale.forLanguageTag("ru-RU")`) + `SpeechCooldownPolicy` на `SystemClock::elapsedRealtime`, односторонний прием `HC-05`/`HC-06`/`ARGUS` (`AtomicReference` + `connectionGeneration`), двойной импульс `AndroidHapticFeedbackService` | Реализовано, покрыто тестами |
+| **Озвучка TTS, Bluetooth SPP и виброотклик** | RHVoice (ru-RU, ky-KG) и Android TTS (ru-RU) + `SpeechCooldownPolicy` на `SystemClock::elapsedRealtime`, односторонний прием `HC-05`/`HC-06`/`ARGUS` (`AtomicReference` + `connectionGeneration`), двойной импульс `AndroidHapticFeedbackService` | Реализовано, покрыто тестами |
 
 ---
+
+### Модель камеры
+
+В APK входит `EfficientDet-Lite2` COCO int8 с входом RGB 448x448 и встроенным подавлением дублирующих рамок. Модель работает в LiteRT на CPU без загрузки при первом запуске. Из 80 классов COCO Argus использует существующий набор из 23 классов. ML Kit добавляет контекст сцены. Модель обучена на общих объектах COCO. Рамки и оценка уверенности не подтверждают, что проход безопасен.
+
+- [Исходный файл Google](https://storage.googleapis.com/download.tensorflow.org/models/tflite/task_library/object_detection/android/lite-model_efficientdet_lite2_detection_metadata_1.tflite) и [карточка TensorFlow](https://www.kaggle.com/models/tensorflow/efficientdet/tfLite/lite2-detection-metadata/1).
+- SHA-256 `6fd32c84ab1eb0f7e7f3a7a20a20d7df1530daa8378728f7c79571096286bd52`. Лицензия [Apache 2.0](app/src/main/assets/efficientdet_lite2_LICENSE.txt).
+- Проверка в LiteRT CPU на Windows. На пустом кадре нет результатов с уверенностью от 0.45, а на [контрольном фото Coral](https://github.com/google-coral/test_data/blob/master/cat.bmp) найден класс `cat` с уверенностью 0.695. Это проверка формата и инференса. Она не измеряет качество на маршрутах и задержку на Android.
+- JVM-тесты проверяют перенос координат рамки, фильтрацию ошибочных значений и порог уверенности. Android-тест запускает саму модель из установленного APK на пустом кадре.
+
 
 ## Возможности
 
 - **Трехуровневая защита речевого канала (`AudioPriorityRouter`)**: критические сигналы сонара (`< 60 см`) мгновенно прерывают любую текущую фразу через `QUEUE_FLUSH` и вызывают тактильный виброотклик с защитой от дребезга (`1500 мс`), навигационные маневры идут в `P2_NAVIGATION`, а описания сцены и статусы в `P3_ON_DEMAND` никогда не перебивают P1 и P2.
-- **Пешая маршрутизация HeiGIT / OpenRouteService + живой GPS + офлайн-фолбэк**: голосовой ввод адреса на русском языке (`VoiceRouteHelper`, `ru-RU` с безопасной инициализацией `SpeechRecognizer` и диалогом ручного ввода при недоступности распознавания), живые координаты через `LocationTracker` (`LocationManager`), геокодирование `api.heigit.org/pelias/v1/search` с заголовком `Authorization` и пошаговые русские маршруты `api.heigit.org/openrouteservice/v2/directions/foot-walking/geojson` с автоматическим запуском `IndoorDemoController` при отсутствии сети или ключа `ORS_API_KEY`.
+- **Пешая маршрутизация HeiGIT / OpenRouteService + живой GPS + отдельное офлайн-демо**: диктовка адреса на русском или кыргызском языке (`VoiceRouteHelper`, `ru-RU` / `ky-KG` с безопасной инициализацией `SpeechRecognizer` и диалогом ручного ввода при недоступности распознавания), живые координаты через `LocationTracker` (`LocationManager`), геокодирование `api.heigit.org/pelias/v1/search` с заголовком `Authorization` и пошаговые маршруты `api.heigit.org/openrouteservice/v2/directions/foot-walking/geojson` с живой геопозицией и явным сообщением при сбое. Офлайн-демо запускается отдельной кнопкой.
 - **Однокадровое описание сцены (`"Что передо мной?"`)**: по нажатию кнопки `OnDemandVisionCapture` захватывает один кадр `640x480`, прогоняет его через `VisionAnalyzer` и `DescribeSceneUseCase`, немедленно освобождает камеру и озвучивает краткую сводку (лестница/стена/дверь + до 2 приоритетных препятствий с зоной и дальностью). При недоступности камеры на эмуляторе `onOneShotCaptureFailed` чисто сбрасывает ожидание и сообщает `"Камера недоступна"` в `P3_ON_DEMAND`.
 - **Виртуальная трость для AVD и демонстрации (`MockCaneSource` + `MockCaneDebugPanel`)**: встроенная отладочная панель позволяет переключать источник телеметрии на виртуальную трость, задавать дистанцию `5..200 см` и направление `LEFT`/`CENTER`/`RIGHT`, тестируя мгновенный перехват `P1_CRITICAL` без физического `HC-05`.
 - **Курированный каталог 23 классов COCO (`ObstacleCatalog`) и антифлуд-фильтры**:
@@ -85,7 +109,7 @@ Android-приложение системы **Argus** объединяет од�
 | **JDK** | Java 17 или Java 21 | Gradle daemon настроен на `toolchainVersion=21` (`gradle-daemon-jvm.properties`) |
 | **Gradle** | 9.6.0 | Запускается через встроенный Gradle Wrapper (`./gradlew`) |
 | **Устройство / AVD** | Android 8.0+ (смартфон или AVD) | Поддерживается автономная работа и тестирование в эмуляторе через `MockCaneSource` и `IndoorDemoController` |
-| **Синтезатор речи** | Google TTS или аналогичный движок | Голосовой пакет русского языка (`ru-RU`) или системный фолбэк |
+| **Синтезатор речи** | Google TTS или аналогичный движок | Установленный русский голос или встроенный кыргызский |
 
 ---
 
@@ -106,7 +130,7 @@ Android-приложение системы **Argus** объединяет од�
 ORS_API_KEY=ваш_ключ_openrouteservice
 ```
 
-Скрипт `android/app/build.gradle.kts` передает значение в `BuildConfig.ORS_API_KEY` (ключ отправляется строго в HTTP-заголовке `Authorization`, а не в query-параметре URL). Если ключ не задан, пуст или на устройстве нет интернета, `MainViewModel` автоматически и бесшовно запускает офлайн-фолбэк `IndoorDemoController` (`"Нет сети, запускаю демо-маршрут по Бишкеку"`).
+Скрипт `android/app/build.gradle.kts` передает значение в `BuildConfig.ORS_API_KEY` (ключ отправляется строго в HTTP-заголовке `Authorization`, а не в query-параметре URL). Если геопозиция или маршрут недоступны, приложение показывает и озвучивает причину, которую удалось определить. Для репетиции без сети и GPS нажмите `Демо-маршрут`.
 
 ### Командная строка
 
@@ -137,7 +161,7 @@ android/app/build/outputs/apk/debug/app-debug.apk
 ./gradlew assembleRelease
 ```
 
-В конфигурации release активирована оптимизация R8 для библиотек `androidx.**`, `kotlin.**` и `kotlinx.**`, а также включены keep-правила для JNI-библиотек MediaPipe Tasks (`rules.keep`). Для распространения APK подпишите файл вашим release-ключом в соответствии с [официальным руководством по подписи](https://developer.android.com/studio/publish/app-signing).
+В конфигурации release активирована оптимизация R8 для библиотек `androidx.**`, `kotlin.**` и `kotlinx.**`, а также включены keep-правила для JNI-библиотек LiteRT (`rules.keep`). Для распространения APK подпишите файл вашим release-ключом в соответствии с [официальным руководством по подписи](https://developer.android.com/studio/publish/app-signing).
 
 ---
 
@@ -145,7 +169,7 @@ android/app/build/outputs/apk/debug/app-debug.apk
 
 1. **Неблокирующий запуск и разрешения**: при старте приложение неблокирующе запрашивает разрешения `CAMERA`, `RECORD_AUDIO`, `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION` и `BLUETOOTH_CONNECT` (Android 12+), удерживает экран активным (`FLAG_KEEP_SCREEN_ON`) и сразу открывает `EyesFreeScreen`.
 2. **Телеметрия трости**: панель показывает дистанцию и наклон трости, статус Bluetooth или источник Mock. "Нет данных" означает, что достоверного пакета пока нет. "Нет эха" соответствует полученному `DIST:-1`. Для 1-59 см панель показывает значок предупреждения и надпись "Стоп, препятствие".
-3. **"Маршрут голосом"** начинает запись адреса в Бишкеке. При недоступности распознавания или отказе в доступе к микрофону можно ввести адрес вручную. При наличии GPS (`LocationTracker`) маршрут строится от реального местоположения пользователя; во время маршрута эта зона показывает текущий шаг и инструкцию, а кнопка "Остановить маршрут" завершает навигацию.
+3. **"Маршрут голосом"** начинает диктовку адреса. Проверьте результат и подтвердите поиск. При недоступности распознавания или отказе в доступе к микрофону можно ввести адрес вручную. При наличии GPS (`LocationTracker`) маршрут строится от реального местоположения пользователя; во время маршрута эта зона показывает текущий шаг и инструкцию, а кнопка "Остановить маршрут" завершает навигацию.
 4. **"Что передо мной?"** запрашивает описание одного кадра. Если доступ к камере запрещен, по нажатию приложение запрашивает разрешение или открывает настройки приложения.
 5. **"Демо-маршрут"** запускает локальный маршрут по Бишкеку без GPS. "Следующий шаг демо" переключает инструкцию. В панели "Виртуальная трость" можно включить Mock и задать дистанцию 5-200 см и наклон независимо от маршрута.
 
@@ -155,7 +179,7 @@ android/app/build/outputs/apk/debug/app-debug.apk
 |:---:|:---|:---|:---:|
 | **`P1_CRITICAL`** | Сонар трости `1-59 см` (физический HC-05 или `MockCaneSource`) | `"Стоп, препятствие X см"` + двойной виброимпульс (`HapticCooldownGate` `1500 мс`) | **`QUEUE_FLUSH` (перебивает P2 и P3)** |
 | **`P2_NAVIGATION`** | Пошаговые инструкции `RouteEngine` (HeiGIT ORS / `IndoorDemoController`) | `"Маршрут до ..."` / текущий пеший маневр (`Haversine < 15 м`) | Нет (не перебивает P1) |
-| **`P3_ON_DEMAND`** | `"Что передо мной?"` (`DescribeSceneUseCase`), ошибка камеры, статус BT / остановка маршрута | Краткая русская сводка сцены или статус | Нет (никогда не перебивает P1 и P2) |
+| **`P3_ON_DEMAND`** | `"Что передо мной?"` (`DescribeSceneUseCase`), ошибка камеры, статус BT / остановка маршрута | Краткая локализованная сводка сцены или статус | Нет (никогда не перебивает P1 и P2) |
 
 > **Режим непрерывного мониторинга (`CameraPreviewView.kt`):** сохранен 5-уровневый арбитраж (`EvaluateHazardsUseCase` + `EvaluateSensorFusionUseCase`: сонар `< 35 см` / лестница -> боковой Sensor Fusion -> стена / `NEAR` с `dangerPriority >= 2` -> дверной проем -> `MEDIUM` / `dangerPriority == 1` коридор) и доменная политика `SpeechCooldownPolicy` (`sameTextCooldownMs = 4000L`, `globalCooldownMs = 2500L`, `urgentSameTextCooldownMs = 1500L` с `recentUrgentPhrases`).
 
@@ -173,12 +197,12 @@ android/app/build/outputs/apk/debug/app-debug.apk
                    ┌──────────────────────────────────────┐
   [ LocationTracker ] ────────────► │        MainViewModel (UDF)           │
   (LocationManager)                 ├──────────────────┬───────────────────┤
-  [ VoiceRouteHelper (ru-RU) ]      │                  │ [ OnDemandVisionCapture ]
+  [ VoiceRouteHelper (ru-RU / ky-KG) ]      │                  │ [ OnDemandVisionCapture ]
          │                          │                  │ (CameraX 640x480, 1 кадр)
          ▼                          │                  ▼
   [ OpenRouteServiceClient ]        │      [ VisionAnalyzer -> DescribeSceneUseCase ]
   api.heigit.org/pelias + directions│                  │
-         │ (офлайн -> IndoorDemo)   │                  │
+         │ (демо по кнопке     )   │                  │
          ▼                          │                  │
   [ RouteEngine (Haversine < 15м) ] │                  │
          │ P2_NAVIGATION            │ P1_CRITICAL      │ P3_ON_DEMAND
@@ -189,7 +213,7 @@ android/app/build/outputs/apk/debug/app-debug.apk
              └───────────┬─────────────────────┬───────────┘
                          ▼                     ▼
               [ AndroidVoiceAlertService ] [ AndroidHapticFeedbackService ]
-              (TTS ru-RU + Cooldown)       (HapticCooldownGate 1500 мс)
+              (TTS ru-RU / ky-KG + Cooldown)       (HapticCooldownGate 1500 мс)
 ```
 
 ### Пространственные зоны и оценка дистанции
@@ -215,9 +239,9 @@ android/app/build/outputs/apk/debug/app-debug.apk
 ## Архитектура
 
 Проект построен по принципам **Clean Architecture** и **UDF (Unidirectional Data Flow)** (подробные обоснования см. в [`docs/adr.md`](../docs/adr.md)):
-- **UI-слой** (`ui/eyesfree/`, `ui/main/`, `ui/camera/`) подписывается на `StateFlow<MainUiState>`, управляет адаптивной версткой `EyesFreeLayout`, `LocationTracker`, `FLAG_KEEP_SCREEN_ON`, голосовым вводом `ru-RU`, однокадровым захватом CameraX и семантикой TalkBack.
+- **UI-слой** (`ui/eyesfree/`, `ui/main/`, `ui/camera/`) подписывается на `StateFlow<MainUiState>`, управляет адаптивной версткой `EyesFreeLayout`, `LocationTracker`, `FLAG_KEEP_SCREEN_ON`, голосовым вводом `ru-RU` / `ky-KG`, однокадровым захватом CameraX и семантикой TalkBack.
 - **Domain-слой** (`domain/`) не содержит ни одного импорта `android.*` и `androidx.*` (контролируется в CI скриптом `check_repo_standards.py`) и объединяет `AudioPriorityRouter`, `RouteEngine`, `IndoorDemoController`, `MockCaneSource`, `DescribeSceneUseCase`, `ObstacleCatalog`, `SpeechCooldownPolicy`, `HapticCooldownGate`, `EvaluateHazardsUseCase` и `EvaluateSensorFusionUseCase`.
-- **Data-слой** (`data/`) инкапсулирует `OpenRouteServiceClient` (`api.heigit.org`), MediaPipe / ML Kit, фильтры теней и одежды, односторонний клиент Bluetooth SPP, системный `TextToSpeech` и `Vibrator` / `VibratorManager`.
+- **Data-слой** (`data/`) инкапсулирует `OpenRouteServiceClient` (`api.heigit.org`), LiteRT / ML Kit, фильтры теней и одежды, односторонний клиент Bluetooth SPP, системный `TextToSpeech` и `Vibrator` / `VibratorManager`.
 
 ### Структура каталогов
 
@@ -229,7 +253,7 @@ android/
 │       ├── main/
 │       │   ├── AndroidManifest.xml        # Разрешения INTERNET, RECORD_AUDIO, GPS, CAMERA, BT, VIBRATE
 │       │   ├── assets/
-│       │   │   └── efficientdet_lite0.tflite  # Модель детекции COCO (4.4 МБ, int8)
+│       │   │   └── efficientdet_lite2.tflite  # Модель детекции COCO (7.56 МБ, int8)
 │       │   ├── java/com/project/argus/
 │       │   │   ├── ArgusApplication.kt    # Сборка зависимостей (Router, ORS, Demo, MockCane, Vision)
 │       │   │   ├── MainActivity.kt        # Compose-хост + удержание FLAG_KEEP_SCREEN_ON
@@ -237,7 +261,7 @@ android/
 │       │   │   │   ├── bluetooth/         # BluetoothCaneClient (односторонний SPP, поколения сокета)
 │       │   │   │   ├── haptic/            # AndroidHapticFeedbackService (VibratorManager / VibrationEffect)
 │       │   │   │   ├── navigation/        # OpenRouteServiceClient (api.heigit.org/pelias + directions)
-│       │   │   │   ├── tts/               # AndroidVoiceAlertService (ru-RU TTS + SpeechCooldownPolicy)
+│       │   │   │   ├── tts/               # AndroidVoiceAlertService (ru-RU / ky-KG TTS + SpeechCooldownPolicy)
 │       │   │   │   └── vision/            # VisionAnalyzer, VisionResultProcessor, BitmapAppearanceExtractor,
 │       │   │   │                          # PersonShadowFilter, ClothingAnimalDisambiguator,
 │       │   │   │                          # TemporalObjectTracker, HazardClassifier, SpatialClassifier, LabelFormatter
@@ -257,9 +281,9 @@ android/
 │       │   │       │   └── components/    # HazardBadge, CameraPermissionView
 │       │   │       └── theme/             # Color, Theme, Type (Material 3)
 │       │   ├── keepRules/
-│       │   │   └── rules.keep             # R8/ProGuard keep-правила для MediaPipe и protobuf-lite
+│       │   │   └── rules.keep             # R8/ProGuard keep-правила для LiteRT и protobuf-lite
 │       │   └── res/                       # Векторные иконки, строковые ресурсы, цвета, темы
-│       ├── test/                          # 24 набора модульных JVM-тестов (182 теста, JUnit 4 + Coroutines Test)
+│       ├── test/                          # 30 наборов модульных JVM-тестов (203 теста, JUnit 4 + Coroutines Test)
 │       └── androidTest/                   # Инструментальные тесты Android (VisionIntegrationTest, EyesFreeScreenTest)
 ├── gradle/
 │   ├── libs.versions.toml                 # Version Catalog: централизованные зависимости
@@ -278,7 +302,7 @@ android/
 | **Android Gradle Plugin** | `9.4.1` | Система сборки Google Android |
 | **Jetpack Compose BOM** | `2026.02.01` | Декларативный UI на базе Material Design 3 |
 | **CameraX** | `1.4.1` | Однокадровый и потоковый захват кадров `YUV_420_888` |
-| **MediaPipe Tasks Vision** | `1.1.1` | Локальный runtime детекции объектов COCO |
+| **LiteRT** | `1.4.2` | Локальный runtime детекции объектов COCO |
 | **Google ML Kit Image Labeling** | `17.0.9` | Локальная классификация контекста окружения сцены |
 | **KotlinX Coroutines** | `1.8.1` | Асинхронные потоки `StateFlow` и корутины |
 | **AndroidX Lifecycle** | `2.11.0` | `ViewModel`, `lifecycle-runtime-compose` |
@@ -289,7 +313,7 @@ android/
 
 | Разрешение | Назначение | Используется в текущей версии |
 |:---|:---|:---:|
-| `android.permission.INTERNET` | Запросы геокодирования и пешего маршрута HeiGIT / OpenRouteService (только текст и координаты) | **Да** (опционально, с офлайн-фолбэком) |
+| `android.permission.INTERNET` | Запросы геокодирования и пешего маршрута HeiGIT / OpenRouteService (только текст и координаты) | **Да** (опционально, для живого маршрута) |
 | `android.permission.RECORD_AUDIO` | Голосовой ввод адреса назначения (`ru-RU` через `SpeechRecognizer`) | **Да** (runtime, с ручным фолбэком) |
 | `android.permission.ACCESS_FINE_LOCATION` | Точные GPS-координаты для `LocationTracker` и пошагового ведения `RouteEngine` (`Haversine < 15 м`, без `maxSdkVersion=30`) | **Да** (запрашивается в runtime) |
 | `android.permission.ACCESS_COARSE_LOCATION` | Приблизительная геолокация и фокус геокодирования | **Да** (запрашивается в runtime) |
@@ -305,7 +329,7 @@ android/
 
 ## Конфиденциальность и безопасность
 
-- **100% On-Device Vision**: модели `EfficientDet-Lite0` и ML Kit исполняются локально на устройстве; изображения никогда не отправляются в сеть и не сохраняются на накопитель.
+- **100% On-Device Vision**: модели `EfficientDet-Lite2` и ML Kit исполняются локально на устройстве; изображения никогда не отправляются в сеть и не сохраняются на накопитель.
 - **Строгий контроль ресурсов и секретов**: `OnDemandVisionCapture` закрывает `VisionAnalyzer`, `ImageAnalysis` и `cameraExecutor` сразу после 1 кадра или ошибки; ключ `ORS_API_KEY` хранится только в `android/local.properties` вне Git и передается только в заголовке `Authorization`.
 - **Независимость контуров безопасности**: при закрытии приложения или разряде смартфона трость Argus продолжает автономную работу на базе собственного сонара, гироскопа, прямых LED на `D2`/`D3` и вибромотора в ручке.
 
@@ -327,11 +351,11 @@ cd android
 ./gradlew connectedDebugAndroidTest
 ```
 
-### Состав тестового набора (182 модульных JVM-теста в 24 наборах + 8 инструментальных)
+### Состав тестового набора (203 модульных JVM-теста в 30 наборовх + 15 инструментальных)
 
 | Тестовый класс | Тип | Кол-во | Что верифицируется |
 |:---|:---:|:---:|:---|
-| **`MainViewModelTest`** | Unit (JVM) | 29 | Разрешения, живой GPS (`onLocationUpdated`), `MockCaneSource` P1 `< 60 см`, прерывание P2/P3 сигналом `49 см`, переходы Bluetooth, ручной маршрут, `IndoorDemoController`, онлайн HeiGIT ORS и офлайн-фолбэк, `onOneShotFrameAnalyzed`, `onOneShotCaptureFailed` и 5-уровневый Sensor Fusion. |
+| **`MainViewModelTest`** | Unit (JVM) | 30 | Разрешения, живой GPS (`onLocationUpdated`), `MockCaneSource` P1 `< 60 см`, прерывание P2/P3 сигналом `49 см`, переходы Bluetooth, ручной маршрут, `IndoorDemoController`, онлайн HeiGIT ORS и явное офлайн-демо, `onOneShotFrameAnalyzed`, `onOneShotCaptureFailed` и 5-уровневый Sensor Fusion. |
 | **`VisionResultProcessorTest`** | Unit (JVM) | 18 | Курированный список 23 классов COCO, пороги `0.06/0.12/0.28` и `0.02/0.05/0.14`, сортировка угроз, мебельное подавление лестниц, `TemporalObjectTracker`, фильтрация теней и ложных животных на одежде. |
 | **`EvaluateHazardsUseCaseTest`** | Unit (JVM) | 17 | Иерархия приоритетов, фильтр лестниц (2 кадра подряд в 750 мс), прямое чтение `DetectedObstacle.dangerPriority`, понижение `dangerPriority == 1` до несрочного уровня 5, приоритет `person` выше `chair`. |
 | **`SpeechCooldownPolicyTest`** | Unit (JVM) | 11 | Потокобезопасные кулдауны TTS (`4000 мс` повтор, `2500 мс` общий, поключевые `1500 мс` в `recentUrgentPhrases` против `A->B->A` пинг-понга), откат часов и `reset()`. |
@@ -344,9 +368,9 @@ cd android
 | **`EvaluateSensorFusionUseCaseTest`** | Unit (JVM) | 6 | Приоритет 1 сонара (`< 35 см`), приоритет 2 бокового Sensor Fusion (`LEFT`/`RIGHT`), отсечение устаревшей телеметрии (`>= 1000 мс`). |
 | **`EyesFreeLayoutTest`** | Unit (JVM) | 5 | Адаптивные брейкпоинты `COMPACT_PORTRAIT`, `STANDARD_PORTRAIT`, `LANDSCAPE_TWO_PANE` и `TABLET_WIDE`, учет `fontScale >= 1.35` и минимальная высота главных кнопок `>= 112 dp`. |
 | **`SonarDisplayTest`** | Unit (JVM) | 5 | Нет пакета, нет эха, точные границы `49`/`50`/`59`/`60 см`, скрытие старого показания при потере Bluetooth, восстановление при переподключении и независимость Mock от демо-маршрута. |
-| **`RouteEngineTest`** | Unit (JVM) | 5 | Формула `Haversine`, запуск маршрута, переход к следующему шагу при `< 15 м`, озвучка финиша и остановка маршрута через `P2_NAVIGATION`. |
+| **`RouteEngineTest`** | Unit (JVM) | 6 | Формула `Haversine`, запуск маршрута, переход к следующему шагу при `< 15 м`, озвучка финиша и остановка маршрута через `P2_NAVIGATION`. |
 | **`BitmapAppearanceExtractorTest`** | Unit (JVM) | 5 | Pure-JVM 16x16 выборка яркости, дисперсии, градиента, цветности, отношения яркости к рамке и отсечение невалидных боксов. |
-| **`CaneTelemetryTest`** | Unit (JVM) | 5 | Парсинг протокола `DIST:<см>,DIR:<курс>`, порог `isCriticalDistance` (`1..34 см`), обработка свободного пути `DIST:-1`. |
+| **`CaneTelemetryTest`** | Unit (JVM) | 6 | Парсинг протокола `DIST:<см>,DIR:<курс>`, порог `isCriticalDistance` (`1..34 см`), отсутствие валидного эха и отклонение поврежденных пакетов. |
 | **`CaneDistanceDisplayTest`** | Unit (JVM) | 5 | Граничные состояния карточки дистанции (`null`, `-1`, `0`, `1`, `34`, `35`, `50`, `51`, `120`), метка `"> 200 СМ"` и полные строки `contentDescription` для TalkBack. |
 | **`IndoorDemoControllerTest`** | Unit (JVM) | 4 | Запуск локального маршрута по Бишкеку, ручной переход `nextStep()`, финиш и гарантированная отмена `autoAdvanceJob` при `stopDemo()`. |
 | **`MockCaneSourceTest`** | Unit (JVM) | 4 | Подключение/отключение `DEMO_MODE`, обновление дистанции `5..200 см` и направления `LEFT`/`CENTER`/`RIGHT`. |
@@ -355,17 +379,27 @@ cd android
 | **`VisionBenchmarkMetricsTest`** | Unit (JVM) | 4 | Количественный бенчмарк скорости (`< 15 мс` извлечение, `< 10 мс` постобработка) и precision/recall/F1 симуляции для фильтров теней и одежды. |
 | **`BluetoothCaneClientTest`** | Unit (JVM) | 2 | Регистронезависимый отбор сопряженных устройств (`HC-05`, `HC-06`, `ARGUS`) и отсечение посторонней гарнитуры. |
 | **`ExampleUnitTest`** | Unit (JVM) | 1 | Базовая проверка окружения JUnit 4. |
-| **`VisionIntegrationTest`** | Instrumented | 4 | Инициализация `AndroidVoiceAlertService` и `VisionAnalyzer` с реальным `Context`, сквозная связка COCO + `DoorAhead`, компактный `sports ball` и подавление ложных ступеней на мебели. |
-| **`EyesFreeScreenTest`** | Instrumented | 3 | Семантика P1, активный маршрут и зоны касания при крупном шрифте, ландшафтная двухпанельная верстка `800x360 dp`, индикация микрофона, камеры и потери связи. |
+| **`KyrgyzSpeechTextTest`** | Unit (JVM) | 4 | Подготовка кыргызской речи. |
+| **`RussianSpeechTextTest`** | Unit (JVM) | 3 | Подготовка русской речи. |
+| **`VoiceStreamTest`** | Unit (JVM) | 3 | Аудиопоток. |
+| **`LiteRtDetectionDecoderTest`** | Unit (JVM) | 2 | Разбор результатов LiteRT. |
+| **`PreviewWalkingRouteTest`** | Unit (JVM) | 3 | Обзор пешего маршрута. |
+| **`VoiceRouteInputTest`** | Unit (JVM) | 3 | Голосовой ввод маршрута. |
+| **`EmbeddedVoiceTest`** | Instrumented | 1 | Встроенные голоса. |
+| **`VoiceDestinationReviewTest`** | Instrumented | 2 | Проверка места назначения. |
+| **`VisionIntegrationTest`** | Instrumented | 5 | Инициализация `AndroidVoiceAlertService` и `VisionAnalyzer` с реальным `Context`, сквозная связка COCO + `DoorAhead`, компактный `sports ball` и подавление ложных ступеней на мебели. |
+| **`EyesFreeScreenTest`** | Instrumented | 6 | Семантика P1, активный маршрут и зоны касания при крупном шрифте, ландшафтная двухпанельная верстка `800x360 dp`, индикация микрофона, камеры и потери связи. |
 | **`ExampleInstrumentedTest`** | Instrumented | 1 | Проверка `applicationContext` пакета `com.project.argus`. |
 
 ---
+
+В локальной сборке от 14.12.2026 инструментальные тесты скомпилированы. Для их запуска нужен телефон или эмулятор.
 
 ## Планы развития
 
 - [x] **Голосовой навигатор Eyes-Free (`AudioPriorityRouter`, `RouteEngine`, `IndoorDemoController`, `MockCaneSource`)**: трехуровневый приоритет речи, пешие маршруты HeiGIT / OpenRouteService, живой GPS и автономная демонстрация в AVD.
 - [x] **Интеграция Bluetooth SPP клиента**: потокобезопасный односторонний прием телеметрии трости (`DIST:<см>,DIR:<CENTER|LEFT|RIGHT>`).
-- [x] **Локализация на русский язык (`ru-RU`) и каталог 23 классов COCO**: русские голосовые подсказки, однокадровый `OnDemandVisionCapture` и монотонные кулдауны `SpeechCooldownPolicy`.
+- [x] **Локализация на русский и кыргызский языки и каталог 23 классов COCO**: локализованные подсказки, однокадровый `OnDemandVisionCapture` и монотонные кулдауны `SpeechCooldownPolicy`.
 - [x] **Тактильная виброиндикация смартфона, адаптивный UI и TalkBack**: двойной виброимпульс при `P1`/срочных угрозах (`1500 мс`), брейкпоинты `EyesFreeLayout` и `FLAG_KEEP_SCREEN_ON`.
 - [ ] **Оценка глубины через ARCore Depth API**: уточнение дистанции до нависающих препятствий на смартфонах с поддержкой Depth API / ToF.
 - [ ] **Пользовательский профиль настроек**: выбор темпа речи TTS и длительности тактильного отклика в интерфейсе приложения.
@@ -379,7 +413,8 @@ cd android
 - [Таблица состояний выходов индикации поворота D2 / D3](../docs/truth_table.md)
 - [Документация OpenRouteService API](https://openrouteservice.org/dev/#/api-docs)
 - [Руководство по CameraX ImageAnalysis](https://developer.android.com/media/camera/camerax/analyze)
-- [MediaPipe Tasks: Object Detection Guide](https://ai.google.dev/edge/mediapipe/solutions/vision/object_detector)
+- [LiteRT для Android](https://developers.google.com/edge/litert/android)
+- [EfficientDet-Lite: размеры моделей, задержка и точность](https://developers.google.com/edge/litert/libraries/modify/object_detection)
 - [Документация Google ML Kit Image Labeling](https://developers.google.com/ml-kit/vision/image-labeling)
 - [Руководство по доступности в Android Accessibility](https://developer.android.com/guide/topics/ui/accessibility)
 

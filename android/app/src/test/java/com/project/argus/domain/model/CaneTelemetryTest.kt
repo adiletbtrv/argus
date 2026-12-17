@@ -58,4 +58,17 @@ class CaneTelemetryTest {
         assertNull(CaneTelemetry.parse("DIST:abc,DIR:CENTER"))
         assertNull(CaneTelemetry.parse(""))
     }
+
+    @Test
+    fun `rejects corrupt and incomplete telemetry frames`() {
+        val malformed = listOf(
+            "noise DIST:30,DIR:LEFT",
+            "DIST:30,DIR:L",
+            "DIST:30,DIR:LEFT trailing data",
+            "DIST:30,DIR:RIGHTDIST:31,DIR:CENTER"
+        )
+        for (line in malformed) {
+            assertNull(line, CaneTelemetry.parse(line))
+        }
+    }
 }

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CaneSimulator, DEFAULT_SENSOR_INPUTS, type SensorInputs } from './telemetry';
 
-export function useCaneSimulation() {
+export function useCaneSimulation(initialDistance = DEFAULT_SENSOR_INPUTS.distanceCm) {
   const model = useRef<CaneSimulator | null>(null);
   const [snapshot, setSnapshot] = useState(() => new CaneSimulator().snapshot());
   const lastSnapshot = useRef(snapshot);
   const [controls, setControls] = useState({
-    distance: DEFAULT_SENSOR_INPUTS.distanceCm,
+    distance: initialDistance,
     noEcho: false,
     charging: false,
   });

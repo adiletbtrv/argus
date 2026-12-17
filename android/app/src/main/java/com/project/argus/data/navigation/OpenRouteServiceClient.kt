@@ -129,6 +129,7 @@ class OpenRouteServiceClient(
             .put("coordinates", coordinates)
             .put("language", "ru")
             .put("instructions", true)
+            .put("maneuvers", true)
             .toString()
     }
 
@@ -199,7 +200,14 @@ class OpenRouteServiceClient(
                 RouteStep(
                     instruction = sanitizedInstruction,
                     distanceMeters = stepDistance,
-                    targetPoint = targetPoint
+                    targetPoint = targetPoint,
+                    kyrgyzInstruction = KyrgyzManeuver.describe(
+                        stepObj.optInt("type", -1),
+                        stepObj.optString("name").trim(),
+                        stepDistance,
+                        stepObj.optInt("exit_number", 0),
+                        stepObj.optJSONObject("maneuver")?.optInt("bearing_after", -1) ?: -1
+                    )
                 )
             )
         }

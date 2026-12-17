@@ -46,6 +46,13 @@ class AudioPriorityRouter(
         routeLocked(text, priority)
     }
 
+    // An explicit replay may repeat the same sample. Never clear an active alert or route.
+    fun previewVoice(text: String): Boolean = synchronized(lock) {
+        if (text.isBlank() || isP1ProtectedLocked(clock()) || speechOutput.isSpeaking()) return false
+        speechOutput.stop() // Reset the idle output's duplicate-phrase cooldown.
+        routeLocked(text, AudioPriority.P3_ON_DEMAND)
+    }
+
     fun reset() = synchronized(lock) {
         activePriority = null
         hasP1Triggered = false

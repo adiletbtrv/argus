@@ -1,0 +1,1 @@
+-keep class com.github.olga_yakovleva.rhvoice.** { *; }

@@ -8,12 +8,15 @@ import androidx.compose.ui.unit.sp
 private val MaterialType = Typography()
 
 val Typography = MaterialType.copy(
-    headlineMedium = MaterialType.headlineMedium.copy(fontWeight = FontWeight.Bold),
+    headlineMedium = MaterialType.headlineMedium.copy(
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.45).sp
+    ),
     titleLarge = MaterialType.titleLarge.copy(fontWeight = FontWeight.Bold),
     titleMedium = MaterialType.titleMedium.copy(fontWeight = FontWeight.SemiBold)
 )
 
-internal val TelemetryReading = MaterialType.headlineMedium.copy(
+internal val TelemetryReading = MaterialType.headlineLarge.copy(
     fontFamily = FontFamily.Monospace,
     fontWeight = FontWeight.Bold,
     letterSpacing = 0.sp

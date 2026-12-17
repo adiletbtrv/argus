@@ -6,9 +6,10 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:offline": "node offline.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/sim/telemetry.test.ts"
+    "test": "tsx --test src/sim/telemetry.test.ts src/scene/caneBuilder.test.ts src/landing/content.test.ts"
   },
   "dependencies": {
     "lucide-react": "^0.546.0",

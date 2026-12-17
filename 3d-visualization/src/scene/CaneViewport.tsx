@@ -13,10 +13,14 @@ import {
   getViewModeTargets,
   type ViewMode,
 } from '../sim/telemetry';
-import { buildArgusCane } from './caneBuilder';
+import type { Language } from '../language';
+import { twinCopy } from '../components/twinCopy';
+import { buildArgusCane, poseAssembly } from './caneBuilder';
 import { createProceduralTextures } from './textures';
 
 export interface CaneViewportProps {
+  language: Language;
+  production: boolean;
   viewMode: ViewMode;
   selectedId: ComponentId | null;
   simulation: CaneSimulation;
@@ -50,6 +54,8 @@ function detectSoftwareGl(): boolean {
 }
 
 export function CaneViewport({
+  language,
+  production,
   viewMode,
   selectedId,
   simulation,
@@ -58,10 +64,13 @@ export function CaneViewport({
   mobileSheetOpen,
   onSelectComponent,
 }: CaneViewportProps) {
+  const t = twinCopy[language];
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const statsRef = useRef<HTMLSpanElement>(null);
   const [contextLost, setContextLost] = useState(false);
 
   const stateRef = useRef({
+    production,
     viewMode,
     selectedId,
     simulation,
@@ -71,6 +80,7 @@ export function CaneViewport({
   });
 
   stateRef.current = {
+    production,
     viewMode,
     selectedId,
     simulation,
@@ -115,11 +125,11 @@ export function CaneViewport({
       };
     }
     wakeRenderRef.current?.();
-  }, [selectedId, viewMode, resetCameraToken, workingGrip, mobileSheetOpen]);
+  }, [selectedId, viewMode, resetCameraToken, workingGrip, mobileSheetOpen, simulation.angleDeg]);
 
   useEffect(() => {
     wakeRenderRef.current?.();
-  }, [simulation, mobileSheetOpen]);
+  }, [simulation, mobileSheetOpen, production]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -130,9 +140,9 @@ export function CaneViewport({
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: !isSoftwareGl,
+        antialias: true,
         powerPreference: 'high-performance',
-        alpha: false,
+        alpha: true,
       });
     } catch {
       setContextLost(true);
@@ -142,7 +152,10 @@ export function CaneViewport({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.06;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
+    const maxRatio = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.75);
+    const pixelBudget = () => Math.min(maxRatio,
+      Math.sqrt(2_000_000 / Math.max(1, container.clientWidth * container.clientHeight)));
+    renderer.setPixelRatio(pixelBudget());
     renderer.shadowMap.enabled = false;
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
@@ -151,7 +164,6 @@ export function CaneViewport({
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xf8fafc);
     scene.fog = new THREE.Fog(0xf8fafc, 3.8, 9.2);
 
     const width = Math.max(container.clientWidth, 1);
@@ -170,9 +182,9 @@ export function CaneViewport({
     controls.panSpeed = 0.7;
     controls.rotateSpeed = 0.78;
     controls.zoomSpeed = 0.85;
-    controls.minDistance = 0.24;
+    controls.minDistance = 0.105;
     controls.maxDistance = 3.2;
-    controls.maxPolarAngle = Math.PI * 0.51;
+    controls.maxPolarAngle = Math.PI * 0.94;
     controls.minPolarAngle = 0.08;
     controls.touches = {
       ONE: THREE.TOUCH.ROTATE,
@@ -182,7 +194,7 @@ export function CaneViewport({
 
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const roomEnv = new RoomEnvironment();
-    const envTarget = pmremGenerator.fromScene(roomEnv, 0.04);
+    const envTarget = pmremGenerator.fromScene(roomEnv, 0.04, 0.1, 100, { size: 64 });
     scene.environment = envTarget.texture;
     roomEnv.dispose();
     pmremGenerator.dispose();
@@ -199,37 +211,17 @@ export function CaneViewport({
     scene.add(rimLight);
 
     const maxAnisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
-    const textures = createProceduralTextures(maxAnisotropy);
-    const rig = buildArgusCane(textures);
+    const textures = createProceduralTextures(maxAnisotropy, language);
+    let series = stateRef.current.production;
+    let rig = buildArgusCane(textures, series);
     scene.add(rig.root);
 
-    const shadowPlaneGeo = new THREE.CircleGeometry(0.32, 32);
-    shadowPlaneGeo.rotateX(-Math.PI / 2);
-    const shadowPlaneMat = new THREE.MeshBasicMaterial({
-      map: textures.contactShadowMap,
-      transparent: true,
-      opacity: 0.78,
-      depthWrite: false,
-    });
-    const shadowPlane = new THREE.Mesh(shadowPlaneGeo, shadowPlaneMat);
-    shadowPlane.position.y = 0.002;
-    scene.add(shadowPlane);
-
-    const floorRingGeo = new THREE.RingGeometry(0.34, 0.345, 48);
-    floorRingGeo.rotateX(-Math.PI / 2);
-    const floorRingMat = new THREE.MeshBasicMaterial({
-      color: 0xcbd5e1,
-      transparent: true,
-      opacity: 0.55,
-      depthWrite: false,
-    });
-    const floorRing = new THREE.Mesh(floorRingGeo, floorRingMat);
-    floorRing.position.y = 0.001;
-    scene.add(floorRing);
-
-    if (!isSoftwareGl) {
-      renderer.compile(scene, camera);
-    }
+    // Keep the presentation angle independent of the simulated IMU and the phone.
+    const midpoint = new THREE.Vector3(0, 0.6, 0);
+    let roll = 0;
+    const studioAngle = () => THREE.MathUtils.clamp((camera.aspect - 0.52) * 1.18 + 0.16, 0.12, 1.06);
+    roll = studioAngle();
+    let showingInterior: boolean | undefined;
 
     // --- Interactive Pointer Picking (Click & Throttled Hover) ---
     let hoveredId: ComponentId | null = null;
@@ -246,9 +238,10 @@ export function CaneViewport({
       const hits = _raycaster.intersectObjects(
         stateRef.current.viewMode === 'assembled' ? rig.assembledPickTargets : rig.interactables, false,
       );
-      if (hits.length > 0) {
-        const compId = hits[0].object.userData.componentId as ComponentId | undefined;
-        return compId ?? null;
+      for (const hit of hits) {
+        let node: THREE.Object3D | null = hit.object;
+        while (node && node.visible) node = node.parent;
+        if (!node) return hit.object.userData.componentId ?? null;
       }
       return null;
     };
@@ -281,15 +274,15 @@ export function CaneViewport({
       }
     };
 
+    let manualOrbit = false;
     const onControlsStart = () => {
+      manualOrbit = true;
       // User manual orbit always takes priority over scripted camera focus
       cameraRequestRef.current.active = false;
     };
 
     const onControlsChange = () => {
-      if (isSoftwareGl) {
-        requestSoftRender();
-      }
+      requestRender();
     };
 
     const onContextLost = (e: Event) => {
@@ -316,6 +309,7 @@ export function CaneViewport({
       const h = Math.max(container.clientHeight, 1);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
+      renderer.setPixelRatio(pixelBudget());
       renderer.setSize(w, h, false);
       if (!stateRef.current.selectedId) {
         const def = w < 768 ? MOBILE_DEFAULT_CAMERA : DEFAULT_CAMERA;
@@ -325,15 +319,14 @@ export function CaneViewport({
           target: def.target,
         };
       }
-      if (isSoftwareGl) {
-        requestSoftRender();
-      }
+      requestRender();
     };
     const resizeObserver = new ResizeObserver(onResize);
     resizeObserver.observe(container);
 
-    let currentExplode = 0;
-    let currentXray = 0;
+    const initialTargets = getViewModeTargets(stateRef.current.viewMode);
+    let currentExplode = initialTargets.explodeTarget;
+    let currentXray = initialTargets.xrayTarget;
     let currentTiltZ = 0;
     let currentPitch = 0;
     let elapsedSec = 0;
@@ -349,10 +342,21 @@ export function CaneViewport({
 
     const updateSceneStep = (dt: number): boolean => {
       const { viewMode: mode, selectedId: selId, simulation, workingGrip } = stateRef.current;
+      if (series !== stateRef.current.production) {
+        scene.remove(rig.root);
+        rig.dispose();
+        series = stateRef.current.production;
+        rig = buildArgusCane(textures, series);
+        scene.add(rig.root);
+        showingInterior = undefined;
+        hoveredId = null;
+      }
       const targets = getViewModeTargets(mode);
       const pitch = workingGrip ? Math.PI / 4 : 0;
       const tiltRad = THREE.MathUtils.degToRad(simulation.angleDeg);
-      textures.updatePhoneScreen(simulation.packet);
+      const phone = rig.componentGroups['phone-clip'];
+      phone.visible = selId === 'phone-clip' || (mode === 'exploded' && !selId && camera.aspect > 1);
+      if (phone.visible) textures.updatePhoneScreen(simulation.packet);
       const obstacle = simulation.distanceCm > 0 && simulation.distanceCm < 60;
       const motorVisible = simulation.d9 || simulation.motorPulseAt > lastMotorPulseAt ||
         (!simulation.chargingPulse && performance.now() - simulation.motorPulseAt < 120);
@@ -371,21 +375,26 @@ export function CaneViewport({
       // Apply smooth cane tilt around bottom ferrule pivot (y = 0)
       currentPitch = THREE.MathUtils.damp(currentPitch, pitch, dampFactor, dt);
       if (Math.abs(pitch - currentPitch) < 0.002) currentPitch = pitch;
-      rig.tiltPivot.rotation.set(currentPitch, 0, currentTiltZ, 'XYZ');
-
-      // Apply exploded-view offsets to all modular sub-assemblies
-      for (let i = 0; i < rig.explodableParts.length; i++) {
-        const part = rig.explodableParts[i];
-        part.object.position.set(
-          part.basePos.x + part.explodeOffset.x * currentExplode,
-          part.basePos.y + part.explodeOffset.y * currentExplode,
-          part.basePos.z + part.explodeOffset.z * currentExplode,
-        );
+      const rollTarget = selId || workingGrip || Math.abs(tiltRad) > 0.01 ? 0 : studioAngle();
+      roll = THREE.MathUtils.damp(roll, rollTarget, dampFactor, dt);
+      if (Math.abs(roll - rollTarget) < 0.002) roll = rollTarget;
+      rig.tiltPivot.rotation.set(currentPitch, 0, currentTiltZ + roll, 'XYZ');
+      // Frame the midpoint at rest. Working grip keeps the tip on the ground.
+      rig.tiltPivot.position.copy(midpoint).applyQuaternion(rig.tiltPivot.quaternion)
+        .sub(midpoint).multiplyScalar(workingGrip ? 0 : -1);
+      const reveal = currentExplode > 0 || currentXray > 0;
+      if (reveal !== showingInterior) {
+        for (const item of rig.internals) item.visible = reveal;
+        showingInterior = reveal;
       }
+
+      poseAssembly(rig.explodableParts, currentExplode);
+      for (const item of rig.trim) item.visible = mode !== 'xray';
+      rig.shadow.visible = !manualOrbit && !selId && !workingGrip && !reveal && Math.abs(tiltRad) < 0.01;
 
       // Apply X-Ray translucency to outer shells, tube, handle, and sonar pod
       const shellOpacity = 1 - currentXray * 0.78;
-      const coverOpacity = 0.96 - currentXray * 0.80;
+      const coverOpacity = 1 - currentXray * 0.84;
       const shaftOpacity = 1 - currentXray * 0.74;
       const handleOpacity = 1 - currentXray * 0.72;
       const sonarShellOpacity = 1 - currentXray * 0.65;
@@ -398,8 +407,10 @@ export function CaneViewport({
       rig.coverMaterial.opacity = coverOpacity;
       rig.coverMaterial.depthWrite = coverOpacity > 0.92;
 
-      rig.shaftMaterial.opacity = shaftOpacity;
-      rig.shaftMaterial.depthWrite = shaftOpacity > 0.92;
+      for (const material of rig.shaftMaterials) {
+        material.opacity = shaftOpacity;
+        material.depthWrite = shaftOpacity > 0.92;
+      }
 
       rig.handleMaterial.opacity = handleOpacity;
       rig.handleMaterial.depthWrite = handleOpacity > 0.92;
@@ -411,6 +422,8 @@ export function CaneViewport({
       const rightActive = simulation.activeLed === 'right';
       rig.leftLedMat.emissiveIntensity = leftActive ? 2.4 : 0.06;
       rig.rightLedMat.emissiveIntensity = rightActive ? 2.4 : 0.06;
+      rig.leftHalo.visible = leftActive;
+      rig.rightHalo.visible = rightActive;
       (rig.leftHalo.material as THREE.SpriteMaterial).opacity = leftActive ? 0.78 : 0;
       (rig.rightHalo.material as THREE.SpriteMaterial).opacity = rightActive ? 0.78 : 0;
 
@@ -459,8 +472,8 @@ export function CaneViewport({
         }
       }
 
-      const width = container.clientWidth;
-      const height = container.clientHeight;
+      const width = renderer.domElement.clientWidth;
+      const height = renderer.domElement.clientHeight;
       const shift = width < 768 && selId && stateRef.current.mobileSheetOpen ? 0.28 : 0;
       if (shift !== projectionShift || (shift && camera.view?.fullWidth !== width) ||
         (shift && camera.view?.fullHeight !== height)) {
@@ -483,15 +496,23 @@ export function CaneViewport({
       // Smooth scripted camera transition on component click / mode change / reset
       let camMoving = false;
       if (cameraRequestRef.current.active) {
+        manualOrbit = false;
         _camTargetPos.set(...cameraRequestRef.current.position);
         _camTargetLook.set(...cameraRequestRef.current.target);
         if (selId) {
-          _camTargetPos.sub(_camTargetLook).multiplyScalar(shift ? 1.5 : 1).add(anchor);
+          const focusScale = selId === 'phone-clip' ? 1 : selId === 'battery-shield' ? 0.65 : 0.48;
+          _camTargetPos.sub(_camTargetLook).multiplyScalar(focusScale * (shift ? 1.7 : 1)).add(anchor);
           _camTargetLook.copy(anchor);
         } else if (workingGrip) {
           _camTargetLook.set(0, 0.44, 0.40);
-          _camTargetPos.y += 0.22;
-          _camTargetPos.z += 0.40;
+          _camTargetPos.set(1.38, 0.91, -0.95);
+          if (camera.aspect < 1) _camTargetPos.set(0.55, 0.8, -1.75);
+        } else {
+          const angle = Math.abs(tiltRad) > 0.01 ? -tiltRad : studioAngle();
+          const margin = mode === 'exploded' ? 1.20 : 1;
+          const fit = Math.max(1.22, 2.11 * Math.abs(Math.cos(angle)),
+            (2.1 * Math.abs(Math.sin(angle)) + 0.18) / camera.aspect);
+          _camTargetPos.sub(_camTargetLook).setLength(fit * margin).add(_camTargetLook);
         }
 
         const camDamp = isSoftwareGl ? 16 : 6.2;
@@ -517,101 +538,68 @@ export function CaneViewport({
       controls.update();
 
       const transitionsActive =
-        camMoving || currentPitch !== pitch ||
+        camMoving || roll !== rollTarget || currentPitch !== pitch ||
         Math.abs(currentExplode - targets.explodeTarget) > 0.002 ||
         Math.abs(currentXray - targets.xrayTarget) > 0.002 ||
         Math.abs(currentTiltZ + tiltRad) > 0.002;
 
-      return transitionsActive || obstacle || simulation.chargingPulse || motorVisible;
+      return transitionsActive || obstacle || (motorVisible && reveal);
     };
 
-    // --- Software-WebGL Paced Render vs GPU 60fps Loop ---
-    let renderBusy = false;
-    let renderDirty = false;
-
-    const afterDraw = (cb: () => void) => {
-      const fast = stateRef.current.simulation.chargingPulse;
-      const delay = fast ? 32 : 80;
-      const gl = renderer.getContext() as WebGL2RenderingContext;
-      if (!gl || typeof gl.fenceSync !== 'function') {
-        frameId = window.setTimeout(cb, delay);
-        return;
+    // One scheduler for drag, damping, telemetry, and scripted transitions.
+    // Static views consume no animation frames. Ignore idle gaps in the DPR controller.
+    const stats = statsRef.current;
+    const toggleStats = (event: KeyboardEvent) => {
+      if (stats && event.code === 'KeyF' && !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey) {
+        stats.hidden = !stats.hidden;
       }
-      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      gl.flush();
-      const poll = () => {
-        if (disposed) {
-          if (sync) gl.deleteSync(sync);
-          return;
-        }
-        const status = sync ? gl.getSyncParameter(sync, gl.SYNC_STATUS) : gl.SIGNALED;
-        if (status === gl.UNSIGNALED) {
-          frameId = window.setTimeout(poll, 5);
-        } else {
-          if (sync) gl.deleteSync(sync);
-          frameId = window.setTimeout(cb, delay);
-        }
-      };
-      frameId = window.setTimeout(poll, 5);
     };
-
-    function requestSoftRender() {
-      if (disposed) return;
-      if (renderBusy) {
-        renderDirty = true;
-        return;
+    window.addEventListener('keydown', toggleStats);
+    let continuous = false;
+    let samples = 0;
+    let sampleTime = 0;
+    function requestRender() {
+      if (!disposed && !frameId && !document.hidden && !renderer.getContext().isContextLost()) {
+        frameId = requestAnimationFrame(draw);
       }
-      renderBusy = true;
-      frameId = requestAnimationFrame(() => {
-        if (disposed) return;
-        renderDirty = false;
-        const now = performance.now();
-        const dt = Math.min((now - lastTimeMs) / 1000, 0.12);
-        lastTimeMs = now;
-        elapsedSec += dt;
-
-        const stillTransitioning = updateSceneStep(dt);
-        renderer.render(scene, camera);
-
-        afterDraw(() => {
-          renderBusy = false;
-          if (disposed) return;
-          if (renderDirty || stillTransitioning) {
-            requestSoftRender();
-          }
-        });
-      });
     }
-
-    function gpuTick() {
-      if (disposed) return;
-      const now = performance.now();
-      const dt = Math.min((now - lastTimeMs) / 1000, 0.05);
+    function draw(now: number) {
+      frameId = 0;
+      const elapsed = now - lastTimeMs;
       lastTimeMs = now;
-      elapsedSec += dt;
-
-      updateSceneStep(dt);
-      renderer.render(scene, camera);
-      frameId = requestAnimationFrame(gpuTick);
-    }
-
-    wakeRenderRef.current = () => {
-      if (isSoftwareGl) {
-        requestSoftRender();
+      if (continuous && elapsed > 0 && !document.hidden) {
+        sampleTime += elapsed;
+        if (++samples === 30) {
+          const mean = sampleTime / samples;
+          const ratio = renderer.getPixelRatio();
+          if (stats && !stats.hidden) {
+            stats.textContent = `${Math.round(1000 / mean)} FPS / ${renderer.info.render.calls} ${t.drawCalls}`;
+          }
+          const next = mean > 19 ? Math.max(0.72, ratio * 0.83) : mean < 17 ? ratio + 0.1 : ratio;
+          const limited = Math.min(pixelBudget(), next);
+          if (Math.abs(limited - ratio) > 0.04) renderer.setPixelRatio(limited);
+          sampleTime = samples = 0;
+        }
+      } else {
+        samples = sampleTime = 0;
       }
-    };
-
-    if (isSoftwareGl) {
-      requestSoftRender();
-    } else {
-      frameId = requestAnimationFrame(gpuTick);
+      const dt = THREE.MathUtils.clamp(elapsed / 1000, 0.001, 0.08);
+      elapsedSec += dt;
+      const active = updateSceneStep(dt);
+      renderer.render(scene, camera);
+      if (active) requestRender();
+      continuous = frameId !== 0;
     }
+    wakeRenderRef.current = requestRender;
+    document.addEventListener('visibilitychange', requestRender);
+    requestRender();
 
     return () => {
       disposed = true;
       wakeRenderRef.current = null;
       cancelAnimationFrame(frameId);
-      clearTimeout(frameId);
+      window.removeEventListener('keydown', toggleStats);
+      document.removeEventListener('visibilitychange', requestRender);
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
@@ -623,33 +611,33 @@ export function CaneViewport({
       controls.dispose();
       rig.dispose();
       textures.dispose();
-      shadowPlaneGeo.dispose();
-      shadowPlaneMat.dispose();
-      floorRingGeo.dispose();
-      floorRingMat.dispose();
       envTarget.dispose();
       renderer.dispose();
       if (renderer.domElement.parentElement === container) {
         container.removeChild(renderer.domElement);
       }
     };
-  }, []);
+  }, [language, t.drawCalls]);
 
   return (
-    <div className="relative w-full h-full">
+    <div className="argus-viewport">
       <div
         ref={mountRef}
         className="w-full h-full outline-none"
-        aria-label="Интерактивная 3D-модель умной трости Argus Smart Cane"
+        aria-label={t.modelLabel}
       />
+      <span ref={statsRef} hidden={!new URLSearchParams(location.search).has('perf')}
+        className="pointer-events-none absolute right-3 top-16 rounded-md bg-slate-950 px-2 py-1 font-mono text-xs text-white md:left-1/2 md:right-auto md:top-5 md:-translate-x-1/2">
+        {t.fps}
+      </span>
       {contextLost && (
-        <div className="absolute inset-0 flex items-center justify-center bg-[#F8FAFC] p-6 text-center">
+        <div className="absolute inset-0 flex items-center justify-center bg-paper p-6 text-center">
           <div className="max-w-sm rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
             <h2 className="text-base font-semibold text-slate-900">
-              WebGL временно недоступен
+              {t.webglTitle}
             </h2>
             <p className="mt-2 text-sm text-slate-600">
-              Графический контекст был приостановлен браузером. Обновите страницу для восстановления 3D-сцены.
+              {t.webglDescription}
             </p>
           </div>
         </div>

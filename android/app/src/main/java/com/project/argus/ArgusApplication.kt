@@ -13,7 +13,6 @@ import com.project.argus.domain.haptic.HapticFeedbackService
 import com.project.argus.domain.navigation.IndoorDemoController
 import com.project.argus.domain.navigation.RouteEngine
 import com.project.argus.domain.navigation.RouteProvider
-import com.project.argus.domain.tts.VoiceAlertService
 import com.project.argus.domain.usecase.DescribeSceneUseCase
 import com.project.argus.domain.usecase.EvaluateHazardsUseCase
 import com.project.argus.domain.usecase.EvaluateSensorFusionUseCase
@@ -26,7 +25,7 @@ class ArgusApplication : Application() {
 
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    lateinit var voiceAlertService: VoiceAlertService
+    lateinit var voiceAlertService: AndroidVoiceAlertService
         private set
 
     lateinit var evaluateHazardsUseCase: EvaluateHazardsUseCase
@@ -74,7 +73,7 @@ class ArgusApplication : Application() {
             clock = SystemClock::elapsedRealtime
         )
         routeProvider = OpenRouteServiceClient(apiKey = BuildConfig.ORS_API_KEY)
-        routeEngine = RouteEngine(audioRouter = audioPriorityRouter)
+        routeEngine = RouteEngine(audioRouter = audioPriorityRouter) { voiceAlertService.state.value.kyrgyz }
         indoorDemoController = IndoorDemoController(routeEngine = routeEngine)
     }
 

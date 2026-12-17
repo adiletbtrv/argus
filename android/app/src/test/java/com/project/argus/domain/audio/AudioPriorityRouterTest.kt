@@ -214,4 +214,19 @@ class AudioPriorityRouterTest {
         assertEquals("Стоп, препятствие 49 см" to true, speech.calls.last())
         assertEquals(2, haptics.count)
     }
+
+    @Test fun voiceSampleCanRepeatWhenIdleButNeverInterruptsRouteOrAlert() {
+        assertTrue(router.previewVoice("sample"))
+        speech.currentlySpeaking = false
+        assertTrue(router.previewVoice("sample"))
+        assertFalse(router.previewVoice("sample"))
+        speech.currentlySpeaking = false
+        assertTrue(router.route("turn", AudioPriority.P2_NAVIGATION))
+        assertFalse(router.previewVoice("sample"))
+        assertTrue(router.routeSonarDistance(45))
+        speech.currentlySpeaking = false
+        assertFalse(router.previewVoice("sample"))
+        nowMs += 1600
+        assertTrue(router.previewVoice("sample"))
+    }
 }

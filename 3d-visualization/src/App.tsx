@@ -1,8 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { Accessibility, ArrowLeft, Orbit } from 'lucide-react';
 import { AccessibleExplorer } from './components/AccessibleExplorer';
 import { ControlDock } from './components/ControlDock';
 import { SpecPanel } from './components/SpecPanel';
 import { CANE_COMPONENTS, type ComponentId } from './data/components';
+import { getLanguage } from './language';
+import { twinCopy } from './components/twinCopy';
 import { useCaneSimulation } from './sim/useCaneSimulation';
 import { type ViewMode } from './sim/telemetry';
 
@@ -10,24 +13,40 @@ function prefersAccessibleView() {
   return new URLSearchParams(window.location.search).get('view') === 'accessible';
 }
 
+function prefersProductionModel() {
+  return !new URLSearchParams(window.location.search).has('prototype');
+}
+
+function initialMode(): ViewMode {
+  const mode = new URLSearchParams(window.location.search).get('mode');
+  return mode === 'exploded' || mode === 'xray' ? mode : 'assembled';
+}
+
 const CaneViewport = lazy(() => import('./scene/CaneViewport').then(
   ({ CaneViewport: Viewport }) => ({ default: Viewport }),
 ));
 
-export default function App() {
+export default function App({ onClose, initialDistance }: { onClose?: () => void; initialDistance?: number } = {}) {
+  const language = getLanguage();
+  const t = twinCopy[language];
   const [accessible, setAccessible] = useState(prefersAccessibleView);
-  const [viewMode, setViewMode] = useState<ViewMode>('assembled');
+  const [production, setProduction] = useState(prefersProductionModel);
+  const [viewMode, setViewMode] = useState<ViewMode>(initialMode);
   const [selectedId, setSelectedId] = useState<ComponentId | null>(null);
   const [workingGrip, setWorkingGrip] = useState(false);
-  const [simulatorOpen, setSimulatorOpen] = useState(false);
-  const [simulation, updateSensors, controls] = useCaneSimulation();
-  const [desktopPanelOpen, setDesktopPanelOpen] = useState(true);
+  const [simulatorOpen, setSimulatorOpen] = useState(() => initialDistance !== undefined || new URLSearchParams(location.search).has('demo'));
+  const [simulation, updateSensors, controls] = useCaneSimulation(initialDistance);
+  useEffect(() => {
+    if (initialDistance !== undefined) updateSensors({ distanceCm: initialDistance });
+  }, [initialDistance, updateSensors]);
+  const [desktopPanelOpen, setDesktopPanelOpen] = useState(false);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [resetCameraToken, setResetCameraToken] = useState(0);
 
   const handleSelectComponent = useCallback((id: ComponentId | null) => {
     setSelectedId(id);
     if (id) {
+      setSimulatorOpen(false);
       setDesktopPanelOpen(true);
       if (window.innerWidth < 768) {
         setMobileSheetOpen(true);
@@ -65,12 +84,16 @@ export default function App() {
   }, [accessible]);
 
   useEffect(() => {
-    const onPopState = () => setAccessible(prefersAccessibleView());
+    const onPopState = () => {
+      setAccessible(prefersAccessibleView());
+      setProduction(prefersProductionModel());
+    };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
   function toggleAccessible() {
+    if (onClose) { setAccessible(!accessible); return; }
     const url = new URL(window.location.href);
     if (accessible) url.searchParams.delete('view');
     else url.searchParams.set('view', 'accessible');
@@ -79,37 +102,75 @@ export default function App() {
     setAccessible(!accessible);
   }
 
+  function toggleSimulator() {
+    setDesktopPanelOpen(false);
+    setMobileSheetOpen(false);
+    setSimulatorOpen((prev) => !prev);
+  }
+
+  function toggleMobileNodes() {
+    setSimulatorOpen(false);
+    setMobileSheetOpen((prev) => !prev);
+  }
+
   return (
-    <main className={accessible
-      ? 'argus-accessible h-dvh overflow-y-auto bg-[#F8FAFC] text-lg leading-relaxed text-slate-950'
-      : 'relative h-dvh w-full overflow-hidden bg-[#F8FAFC] select-none'}>
+    <main lang={language} className={accessible
+      ? 'argus-accessible h-dvh overflow-y-auto bg-paper text-lg leading-relaxed text-slate-950'
+      : 'argus-studio relative h-dvh w-full overflow-hidden select-none'}>
       <header className={accessible
         ? 'mx-auto w-full max-w-3xl px-4 pt-6 sm:px-8'
-        : 'pointer-events-none fixed top-4 left-4 z-30 max-w-[260px] sm:top-6 sm:left-6 sm:max-w-sm'}>
-        <h1 className={accessible ? 'text-3xl font-bold' : 'text-base font-bold tracking-[0.06em] text-slate-900 sm:text-lg'}>
-          ARGUS SMART CANE
+        : 'argus-studio-header'}>
+        <h1 className={accessible ? 'text-3xl font-extrabold tracking-tight text-slate-900' : 'argus-studio-brand'}>
+          {onClose ? (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t.back}
+              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border border-slate-300 bg-white px-3 text-sm font-semibold tracking-normal text-slate-900 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-slate-900"
+            >
+              <ArrowLeft size={18} aria-hidden="true" />
+              <b className="hidden md:inline">{t.back}</b>
+            </button>
+          ) : (
+            <>
+              <img src="/argus.png" alt="" width="38" height="38" className={accessible ? 'mr-2 inline-block' : undefined} />
+              {accessible ? t.brand : <span><b className="md:hidden">ARGUS</b><b className="hidden md:inline">{t.brand}</b> <small>{t.twin}</small></span>}
+            </>
+          )}
         </h1>
-        <p className={accessible ? 'mt-2 text-slate-800' : 'mt-1 text-xs leading-relaxed text-slate-500 sm:text-sm'}>
-          {accessible ? 'Устройство трости и работа датчиков в текстовом виде.'
-            : 'Модульная умная трость · около 1,20 м · открытая архитектура'}
-        </p>
+        {accessible && <p className="mt-2 text-slate-800">{t.accessibleIntro}</p>}
         <button
           type="button"
           onClick={toggleAccessible}
           className={accessible
-            ? 'my-4 min-h-11 rounded-md bg-slate-900 px-4 font-semibold text-white'
-            : 'pointer-events-auto mt-2 min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900'}
+            ? 'my-4 min-h-11 rounded-full bg-brand px-5 font-semibold text-white'
+            : 'argus-access-button'}
+          aria-label={accessible ? undefined : t.accessibleMode}
         >
-          {accessible ? 'Вернуться к 3D-модели' : 'Доступный режим'}
+          {accessible ? <><ArrowLeft size={16} className="mr-2 inline" aria-hidden="true" />{t.backToModel}</> : (
+            <><Accessibility size={18} aria-hidden="true" /><span>{t.accessibleMode}</span></>
+          )}
         </button>
       </header>
 
       {accessible ? (
-        <AccessibleExplorer simulation={simulation} onChangeSensors={updateSensors} {...controls} />
+        <AccessibleExplorer language={language} simulation={simulation} onChangeSensors={updateSensors} {...controls} />
       ) : (
         <>
-          <Suspense fallback={<p className="absolute inset-x-4 top-1/2 text-center" role="status">Загрузка 3D-модели</p>}>
+          <div className="argus-model-picker">
+            <div className="argus-segment" role="group" aria-label={t.caneVersion}>
+              <button type="button" aria-pressed={production} onClick={() => setProduction(true)}>{t.production}</button>
+              <button type="button" aria-pressed={!production} onClick={() => setProduction(false)}>{t.prototype}</button>
+            </div>
+            <p aria-live="polite">{production ? t.productionConcept : t.currentAssembly}</p>
+          </div>
+          <div className="argus-orbit-hint" aria-hidden="true">
+            <Orbit size={18} /> {t.dragToRotate}
+          </div>
+          <Suspense fallback={<p className="absolute inset-x-4 top-1/2 text-center" role="status">{t.loadingModel}</p>}>
             <CaneViewport
+              language={language}
+              production={production}
               viewMode={viewMode}
               selectedId={selectedId}
               simulation={simulation}
@@ -121,26 +182,31 @@ export default function App() {
           </Suspense>
 
           <SpecPanel
+            language={language}
             selectedId={selectedId}
             onSelect={handleSelectComponent}
             desktopOpen={desktopPanelOpen}
-            onToggleDesktop={() => setDesktopPanelOpen((prev) => !prev)}
+            onToggleDesktop={() => {
+              setSimulatorOpen(false);
+              setDesktopPanelOpen((prev) => !prev);
+            }}
             mobileOpen={mobileSheetOpen}
             onCloseMobile={() => setMobileSheetOpen(false)}
           />
 
           <ControlDock
+            language={language}
             viewMode={viewMode}
             onChangeViewMode={setViewMode}
             simulatorOpen={simulatorOpen}
-            onToggleSimulator={() => setSimulatorOpen((prev) => !prev)}
+            onToggleSimulator={toggleSimulator}
             simulation={simulation}
             workingGrip={workingGrip}
             onChangeWorkingGrip={setWorkingGrip}
             onChangeSensors={updateSensors}
-            hasSelection={selectedId !== null}
             onResetCamera={handleResetCamera}
-            onOpenMobileNodes={() => setMobileSheetOpen((prev) => !prev)}
+            mobileNodesOpen={mobileSheetOpen}
+            onOpenMobileNodes={toggleMobileNodes}
             {...controls}
           />
         </>

@@ -152,7 +152,7 @@ class MainViewModelTest {
         assertTrue(state.isScanning)
 
         assertEquals(1, fakeSpeechOutput.spokenMessages.size)
-        assertEquals("Камера активирована. Сканирование окружения запущено.", fakeSpeechOutput.spokenMessages[0].first)
+        assertEquals("Камера доступна для описания по запросу.", fakeSpeechOutput.spokenMessages[0].first)
         assertFalse(fakeSpeechOutput.spokenMessages[0].second)
     }
 
@@ -165,7 +165,7 @@ class MainViewModelTest {
         assertFalse(state.isScanning)
 
         assertEquals(1, fakeSpeechOutput.spokenMessages.size)
-        assertEquals("Для работы системы Argus требуется разрешение на использование камеры.", fakeSpeechOutput.spokenMessages[0].first)
+        assertEquals("Без доступа к камере описание недоступно. Маршруты работают.", fakeSpeechOutput.spokenMessages[0].first)
     }
 
     @Test
@@ -431,6 +431,35 @@ class MainViewModelTest {
     }
 
     @Test
+    fun `only explicit simulation replaces real telemetry and reopening clears the old warning`() = runTest {
+        fakeBluetoothClient._telemetryFlow.value = CaneTelemetry(distanceCm = 87, direction = CaneDirection.LEFT)
+        advanceUntilIdle()
+        viewModel.onMockDistanceChanged(45)
+        viewModel.onMockDirectionChanged(CaneDirection.RIGHT)
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.isMockCaneActive)
+        assertEquals(87, viewModel.uiState.value.caneDistanceCm)
+        assertEquals(CaneDirection.LEFT, viewModel.uiState.value.caneDirection)
+
+        viewModel.toggleMockCane(true)
+        advanceUntilIdle()
+        assertEquals(70, viewModel.uiState.value.caneDistanceCm)
+        viewModel.onIndoorDemoButtonClicked()
+        viewModel.onMockDistanceChanged(45)
+        advanceUntilIdle()
+        assertEquals("Стоп, препятствие 45 см" to true, fakeSpeechOutput.spokenMessages.last())
+        viewModel.toggleMockCane(false)
+        advanceUntilIdle()
+        assertEquals(87, viewModel.uiState.value.caneDistanceCm)
+        viewModel.toggleMockCane(true)
+        advanceUntilIdle()
+        assertEquals(70, viewModel.uiState.value.caneDistanceCm)
+        viewModel.onMockDistanceChanged(-1)
+        advanceUntilIdle()
+        assertEquals(SonarDisplay(SonarState.NO_ECHO), viewModel.uiState.value.sonarDisplay())
+    }
+
+    @Test
     fun `mockCaneSource below 60cm routes P1 urgent alert and updates uiState`() = runTest {
         viewModel.toggleMockCane(enabled = true)
         assertTrue(viewModel.uiState.value.isMockCaneActive)
@@ -501,6 +530,12 @@ class MainViewModelTest {
         assertTrue(navVm.uiState.value.isListeningVoice)
 
         navVm.onVoiceDestinationRecognized("ЦУМ")
+        assertFalse(navVm.uiState.value.routeProgress.isActive)
+        assertFalse(navVm.uiState.value.isIndoorDemoActive)
+        assertTrue(navVm.uiState.value.statusBanner.startsWith("Геопозиция недоступна"))
+
+        navVm.onLocationUpdated(GeoPoint(42.8812, 74.6123))
+        navVm.onVoiceDestinationRecognized("ЦУМ")
         assertFalse(navVm.uiState.value.isListeningVoice)
         assertTrue(navVm.uiState.value.routeProgress.isActive)
         assertEquals("ЦУМ", navVm.uiState.value.routeProgress.destinationName)
@@ -508,7 +543,7 @@ class MainViewModelTest {
     }
 
     @Test
-    fun `onVoiceDestinationRecognized falls back to Bishkek indoor demo when offline or unconfigured`() = runTest {
+    fun `onVoiceDestinationRecognized reports lookup failure and leaves offline demo available on request`() = runTest {
         val failingProvider = object : RouteProvider {
             override suspend fun geocodeDestination(query: String, focus: GeoPoint): Result<GeoPoint> {
                 return Result.failure(IllegalStateException("ORS API key is not configured"))
@@ -533,16 +568,21 @@ class MainViewModelTest {
             defaultDispatcher = testDispatcher
         )
 
+        offlineVm.onLocationUpdated(GeoPoint(42.8812, 74.6123))
         offlineVm.onVoiceDestinationRecognized("Филармония")
 
+        assertFalse(offlineVm.uiState.value.isIndoorDemoActive)
+        assertFalse(offlineVm.uiState.value.routeProgress.isActive)
+        assertEquals(
+            "Не удалось найти адрес. Можно включить демо-маршрут",
+            offlineVm.uiState.value.statusBanner
+        )
+        assertEquals(offlineVm.uiState.value.statusBanner to false, fakeSpeechOutput.spokenMessages.last())
+
+        offlineVm.onIndoorDemoButtonClicked()
         assertTrue(offlineVm.uiState.value.isIndoorDemoActive)
         assertTrue(offlineVm.uiState.value.routeProgress.isActive)
         assertEquals("Дубовый парк", offlineVm.uiState.value.routeProgress.destinationName)
-        assertTrue(
-            fakeSpeechOutput.spokenMessages.any {
-                it.first == "Нет сети, запускаю демо-маршрут по Бишкеку" && !it.second
-            }
-        )
     }
 
     @Test
@@ -596,6 +636,7 @@ class MainViewModelTest {
         fakeSpeechOutput.currentlySpeaking = true
         assertEquals("Стоп, препятствие 30 см" to true, fakeSpeechOutput.spokenMessages.last())
 
+        viewModel.onDescribeAheadRequested()
         // On-demand P3 frame arrives while P1 is protected/speaking -> updates text in UI, does NOT interrupt P1
         viewModel.onOneShotFrameAnalyzed(
             VisionFrameResult(
@@ -712,6 +753,8 @@ class MainViewModelTest {
         nowMs += 1_600L
         fakeSpeechOutput.currentlySpeaking = false
 
+        timedVm.onInitialPermissionCheck(true)
+        timedVm.onDescribeAheadRequested()
         timedVm.onOneShotFrameAnalyzed(
             VisionFrameResult(
                 obstacles = listOf(
@@ -800,6 +843,7 @@ class MainViewModelTest {
         assertEquals("Пункт назначения не распознан" to false, fakeSpeechOutput.spokenMessages.last())
 
         // Valid manual destination -> trims query, activates route, stop clears banner and route
+        flowVm.onLocationUpdated(GeoPoint(42.8812, 74.6123))
         flowVm.onVoiceDestinationRecognized("  Дубовый парк  ")
         advanceUntilIdle()
         assertTrue(flowVm.uiState.value.routeProgress.isActive)
@@ -888,5 +932,21 @@ class MainViewModelTest {
         assertTrue(gpsVm.uiState.value.routeProgress.isActive)
         assertEquals("ЦУМ", gpsVm.uiState.value.routeProgress.destinationName)
         assertFalse("Active indoor demo must stop when live online route starts", gpsVm.uiState.value.isIndoorDemoActive)
+    }
+
+    @Test
+    fun `each scene request needs a fresh frame and ignores late callbacks`() = runTest {
+        viewModel.onInitialPermissionCheck(true)
+        viewModel.onDescribeAheadRequested()
+        val frame = VisionFrameResult(frameWidth = 640, frameHeight = 480)
+        viewModel.onOneShotFrameAnalyzed(frame)
+        viewModel.onOneShotCaptureFailed("late")
+        assertFalse(viewModel.uiState.value.lastSceneDescription == "late")
+        viewModel.onDescribeAheadRequested()
+        assertTrue(viewModel.uiState.value.isVisionSnapshotPending)
+        viewModel.onCameraPermissionResult(false)
+        assertFalse(viewModel.uiState.value.isVisionSnapshotPending)
+        viewModel.onOneShotFrameAnalyzed(frame.copy(frameWidth = 800))
+        assertEquals(frame, viewModel.uiState.value.latestFrameResult)
     }
 }

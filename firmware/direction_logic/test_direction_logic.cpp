@@ -3,7 +3,7 @@
 
 #include <iostream>
 #include <cstdlib>
-#include "direction_logic.h"
+#include "../argus_cane/direction_logic.h"
 
 #define TEST_ASSERT(cond, msg) \
   do { \

@@ -3,6 +3,8 @@ package com.project.argus.ui.eyesfree
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -13,123 +15,137 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 
-// Lifecycle-safe wrapper around Android SpeechRecognizer configured for Russian destination input.
-class VoiceRouteController(
+internal enum class VoiceRouteError {
+    NO_MATCH, LANGUAGE_UNAVAILABLE, MICROPHONE_PERMISSION, NETWORK, SERVICE_UNAVAILABLE
+}
+
+internal fun voiceRouteLanguageTag(appLanguage: String): String =
+    if (appLanguage.equals("ky", ignoreCase = true)) "ky-KG" else "ru-RU"
+
+internal fun voiceRouteCandidates(results: List<String>?): List<String> =
+    results.orEmpty().asSequence().map(String::trim).filter(String::isNotBlank)
+        .distinctBy { it.lowercase() }.take(3).toList()
+
+internal fun voiceRouteError(error: Int): VoiceRouteError = when (error) {
+    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> VoiceRouteError.NO_MATCH
+    SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE, SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ->
+        VoiceRouteError.LANGUAGE_UNAVAILABLE
+    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> VoiceRouteError.MICROPHONE_PERMISSION
+    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> VoiceRouteError.NETWORK
+    else -> VoiceRouteError.SERVICE_UNAVAILABLE
+}
+
+internal class VoiceRouteController(
     private val context: Context,
+    private val languageTag: String,
     private val onListeningChanged: (Boolean) -> Unit,
-    private val onResult: (String) -> Unit,
-    private val onUnavailable: () -> Unit
+    private val onResult: (List<String>) -> Unit,
+    private val onError: (VoiceRouteError) -> Unit
 ) {
+    private val handler = Handler(Looper.getMainLooper())
     private var recognizer: SpeechRecognizer? = null
+    private val timeout = Runnable {
+        destroy()
+        onError(VoiceRouteError.NO_MATCH)
+    }
 
     fun startListening() {
-        val appContext = context.applicationContext
-        if (!SpeechRecognizer.isRecognitionAvailable(appContext)) {
-            onListeningChanged(false)
-            onUnavailable()
-            return
-        }
-
-        val instance = recognizer ?: runCatching {
-            SpeechRecognizer.createSpeechRecognizer(appContext)?.also { created ->
-                created.setRecognitionListener(object : RecognitionListener {
-                    override fun onReadyForSpeech(params: Bundle?) {
-                        onListeningChanged(true)
-                    }
-
-                    override fun onBeginningOfSpeech() = Unit
-                    override fun onRmsChanged(rmsdB: Float) = Unit
-                    override fun onBufferReceived(buffer: ByteArray?) = Unit
-
-                    override fun onEndOfSpeech() {
-                        onListeningChanged(false)
-                    }
-
-                    override fun onError(error: Int) {
-                        onListeningChanged(false)
-                        if (error == SpeechRecognizer.ERROR_CLIENT ||
-                            error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ||
-                            error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
-                            error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE
-                        ) {
-                            onUnavailable()
-                        }
-                    }
-
-                    override fun onResults(results: Bundle?) {
-                        onListeningChanged(false)
-                        val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                        val spoken = matches?.firstOrNull()?.trim().orEmpty()
-                        if (spoken.isNotEmpty()) {
-                            onResult(spoken)
-                        } else {
-                            onUnavailable()
-                        }
-                    }
-
-                    override fun onPartialResults(partialResults: Bundle?) = Unit
-                    override fun onEvent(eventType: Int, params: Bundle?) = Unit
-                })
-                recognizer = created
+        if (recognizer != null) return
+        val instance = runCatching {
+            if (SpeechRecognizer.isRecognitionAvailable(context)) {
+                SpeechRecognizer.createSpeechRecognizer(context)
+            } else {
+                null
             }
         }.getOrNull()
 
         if (instance == null) {
-            onListeningChanged(false)
-            onUnavailable()
+            onError(VoiceRouteError.SERVICE_UNAVAILABLE)
             return
         }
 
+        recognizer = instance
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ru-RU")
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
         }
 
         runCatching {
+            instance.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) = Unit
+                override fun onBeginningOfSpeech() = Unit
+                override fun onRmsChanged(rmsdB: Float) = Unit
+                override fun onBufferReceived(buffer: ByteArray?) = Unit
+                override fun onEndOfSpeech() = Unit
+                override fun onPartialResults(partialResults: Bundle?) = Unit
+                override fun onEvent(eventType: Int, params: Bundle?) = Unit
+
+                override fun onError(error: Int) {
+                    if (recognizer !== instance) return
+                    destroy()
+                    this@VoiceRouteController.onError(voiceRouteError(error))
+                }
+
+                override fun onResults(results: Bundle?) {
+                    if (recognizer !== instance) return
+                    destroy()
+                    val candidates = voiceRouteCandidates(
+                        results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    )
+                    if (candidates.isEmpty()) {
+                        this@VoiceRouteController.onError(VoiceRouteError.NO_MATCH)
+                    } else {
+                        onResult(candidates)
+                    }
+                }
+            })
             onListeningChanged(true)
+            handler.postDelayed(timeout, 15_000)
             instance.startListening(intent)
         }.onFailure {
-            onListeningChanged(false)
-            onUnavailable()
+            destroy()
+            onError(
+                if (it is SecurityException) VoiceRouteError.MICROPHONE_PERMISSION
+                else VoiceRouteError.SERVICE_UNAVAILABLE
+            )
         }
     }
 
     fun destroy() {
-        onListeningChanged(false)
-        runCatching {
-            recognizer?.cancel()
-            recognizer?.destroy()
-        }
+        val instance = recognizer ?: return
         recognizer = null
+        handler.removeCallbacks(timeout)
+        runCatching { instance.destroy() }
+        onListeningChanged(false)
     }
 }
 
 @Composable
-fun rememberVoiceRouteController(
+internal fun rememberVoiceRouteController(
+    appLanguage: String,
     onListeningChanged: (Boolean) -> Unit,
-    onDestinationRecognized: (String) -> Unit,
-    onUnavailable: () -> Unit
+    onDestinationRecognized: (List<String>) -> Unit,
+    onError: (VoiceRouteError) -> Unit
 ): VoiceRouteController {
-    val context = LocalContext.current
+    val context = LocalContext.current.applicationContext
+    val languageTag = voiceRouteLanguageTag(appLanguage)
     val currentListeningChanged by rememberUpdatedState(onListeningChanged)
     val currentOnResult by rememberUpdatedState(onDestinationRecognized)
-    val currentOnUnavailable by rememberUpdatedState(onUnavailable)
+    val currentOnError by rememberUpdatedState(onError)
 
-    val controller = remember(context) {
+    val controller = remember(context, languageTag) {
         VoiceRouteController(
             context = context,
+            languageTag = languageTag,
             onListeningChanged = { currentListeningChanged(it) },
             onResult = { currentOnResult(it) },
-            onUnavailable = { currentOnUnavailable() }
+            onError = { currentOnError(it) }
         )
     }
 
     DisposableEffect(controller) {
-        onDispose {
-            controller.destroy()
-        }
+        onDispose { controller.destroy() }
     }
 
     return controller

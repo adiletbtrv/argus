@@ -19,6 +19,7 @@ import com.project.argus.domain.model.VisionFrameResult
 import com.project.argus.domain.navigation.GeoPoint
 import com.project.argus.domain.navigation.IndoorDemoController
 import com.project.argus.domain.navigation.RouteEngine
+import com.project.argus.domain.navigation.PreviewWalkingRoute
 import com.project.argus.domain.navigation.RouteProvider
 import com.project.argus.domain.tts.SpeechOutput
 import com.project.argus.domain.usecase.DescribeSceneUseCase
@@ -27,6 +28,7 @@ import com.project.argus.domain.usecase.EvaluateSensorFusionUseCase
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -57,7 +59,7 @@ class MainViewModel(
 
     private var initialReadySpoken = false
     private var voiceRouteJob: Job? = null
-    private var latestLocation: GeoPoint = RouteProvider.BISHKEK_CENTER
+    private var latestLocation: GeoPoint? = null
 
     init {
         // Real Bluetooth cane telemetry stream
@@ -133,17 +135,27 @@ class MainViewModel(
         bluetoothClient.connect()
     }
 
+    private fun updateCameraPermission(granted: Boolean) {
+        _uiState.update {
+            it.copy(
+                hasCameraPermission = granted,
+                isScanning = granted,
+                isVisionSnapshotPending = granted && it.isVisionSnapshotPending
+            )
+        }
+    }
+
     fun onCameraPermissionResult(granted: Boolean) {
-        _uiState.update { it.copy(hasCameraPermission = granted, isScanning = granted) }
+        updateCameraPermission(granted)
         if (granted) {
-            speechOutput.speak("Камера активирована. Сканирование окружения запущено.")
+            speechOutput.speak("Камера доступна для описания по запросу.")
         } else {
-            speechOutput.speak("Для работы системы Argus требуется разрешение на использование камеры.")
+            speechOutput.speak("Без доступа к камере описание недоступно. Маршруты работают.")
         }
     }
 
     fun onInitialPermissionCheck(granted: Boolean) {
-        _uiState.update { it.copy(hasCameraPermission = granted, isScanning = granted) }
+        updateCameraPermission(granted)
         if (granted && !initialReadySpoken) {
             initialReadySpoken = true
             speechOutput.speak("Система Argus готова к работе.")
@@ -166,6 +178,8 @@ class MainViewModel(
 
     fun toggleMockCane(enabled: Boolean) {
         if (enabled) {
+            if (_uiState.value.isMockCaneActive) return
+            mockCaneSource.updateTelemetry(70, CaneDirection.CENTER)
             _uiState.update { it.copy(isMockCaneActive = true) }
             mockCaneSource.connect()
             val mockTel = mockCaneSource.telemetryFlow.value
@@ -178,9 +192,6 @@ class MainViewModel(
                     mockDistanceCm = mockTel?.distanceCm ?: current.mockDistanceCm,
                     mockDirection = mockTel?.direction ?: current.mockDirection
                 )
-            }
-            if (mockTel != null) {
-                audioPriorityRouter.routeSonarDistance(mockTel.distanceCm)
             }
         } else {
             mockCaneSource.disconnect()
@@ -197,9 +208,7 @@ class MainViewModel(
     }
 
     fun onMockDistanceChanged(distanceCm: Int) {
-        if (!_uiState.value.isMockCaneActive) {
-            toggleMockCane(true)
-        }
+        if (!_uiState.value.isMockCaneActive) return
         mockCaneSource.setDistanceCm(distanceCm)
         val latest = mockCaneSource.telemetryFlow.value
         if (latest != null) {
@@ -213,9 +222,7 @@ class MainViewModel(
     }
 
     fun onMockDirectionChanged(direction: CaneDirection) {
-        if (!_uiState.value.isMockCaneActive) {
-            toggleMockCane(true)
-        }
+        if (!_uiState.value.isMockCaneActive) return
         mockCaneSource.setDirection(direction)
         val latest = mockCaneSource.telemetryFlow.value
         if (latest != null) {
@@ -230,10 +237,23 @@ class MainViewModel(
 
     fun onIndoorDemoButtonClicked() {
         if (!indoorDemoController.isDemoRunning.value) {
+            voiceRouteJob?.cancel()
             _uiState.update { it.copy(statusBanner = "Демо-маршрут по Бишкеку") }
             indoorDemoController.startDemo()
         } else {
             indoorDemoController.nextStep()
+        }
+    }
+
+    val previewRoute = PreviewWalkingRoute(routeProvider)
+
+    fun repeatInstruction() {
+        routeEngine.repeatCurrentInstruction()
+    }
+
+    fun readPreview(step: com.project.argus.domain.navigation.RouteStep) {
+        if (!_uiState.value.routeProgress.isActive) {
+            audioPriorityRouter.route("Обзор. ${routeEngine.spokenStep(step)}", AudioPriority.P2_NAVIGATION)
         }
     }
 
@@ -262,7 +282,9 @@ class MainViewModel(
 
     fun onLocationUpdated(point: GeoPoint) {
         latestLocation = point
-        routeEngine.updateLocation(point)
+        if (!indoorDemoController.isDemoRunning.value) {
+            routeEngine.updateLocation(point)
+        }
     }
 
     fun onVoiceDestinationRecognized(
@@ -281,19 +303,24 @@ class MainViewModel(
             return
         }
 
-        val origin = currentLocation ?: latestLocation
         voiceRouteJob?.cancel()
+        val origin = currentLocation ?: latestLocation
+        val provider = routeProvider
+        if (origin == null) {
+            reportRouteUnavailable("Геопозиция недоступна. Можно включить демо-маршрут")
+            return
+        }
+        if (provider == null) {
+            reportRouteUnavailable("Навигация недоступна. Можно включить демо-маршрут")
+            return
+        }
+
         voiceRouteJob = viewModelScope.launch(defaultDispatcher) {
             _uiState.update { it.copy(statusBanner = "Поиск маршрута: $cleanQuery") }
-            val provider = routeProvider
-            if (provider == null) {
-                activateOfflineDemoFallback()
-                return@launch
-            }
-
             val destination = provider.geocodeDestination(cleanQuery, focus = origin).getOrNull()
+            ensureActive()
             if (destination == null) {
-                activateOfflineDemoFallback()
+                reportRouteUnavailable("Не удалось найти адрес. Можно включить демо-маршрут")
                 return@launch
             }
 
@@ -303,8 +330,9 @@ class MainViewModel(
                 destinationName = cleanQuery
             ).getOrNull()
 
+            ensureActive()
             if (route == null) {
-                activateOfflineDemoFallback()
+                reportRouteUnavailable("Не удалось построить маршрут. Можно включить демо-маршрут")
                 return@launch
             }
 
@@ -314,13 +342,12 @@ class MainViewModel(
         }
     }
 
-    private fun activateOfflineDemoFallback() {
-        _uiState.update { it.copy(statusBanner = "Демо-маршрут по Бишкеку") }
-        audioPriorityRouter.route("Нет сети, запускаю демо-маршрут по Бишкеку", AudioPriority.P2_NAVIGATION)
-        indoorDemoController.startDemo()
+    private fun reportRouteUnavailable(message: String) {
+        _uiState.update { it.copy(statusBanner = message) }
+        audioPriorityRouter.route(message, AudioPriority.P2_NAVIGATION)
     }
 
-    fun onDescribeAheadRequested(nowMs: Long = System.currentTimeMillis()) {
+    fun onDescribeAheadRequested() {
         val current = _uiState.value
         if (!current.hasCameraPermission) {
             val msg = "Нужен доступ к камере"
@@ -329,38 +356,26 @@ class MainViewModel(
             return
         }
 
-        val cached = current.latestFrameResult
-        if (cached != null && nowMs >= cached.timestamp && nowMs - cached.timestamp <= FRESH_FRAME_WINDOW_MS) {
-            val description = describeSceneUseCase(cached)
-            _uiState.update {
-                it.copy(
-                    isVisionSnapshotPending = false,
-                    lastSceneDescription = description
-                )
-            }
-            audioPriorityRouter.route(description, AudioPriority.P3_ON_DEMAND)
-        } else {
-            _uiState.update { it.copy(isVisionSnapshotPending = true) }
-        }
+        _uiState.update { it.copy(isVisionSnapshotPending = true) }
     }
 
     fun onOneShotFrameAnalyzed(result: VisionFrameResult) {
-        viewModelScope.launch(defaultDispatcher) {
-            val hazardsDecision = evaluateHazardsUseCase(result)
-            val description = describeSceneUseCase(result)
-            _uiState.update { current ->
-                current.copy(
-                    isVisionSnapshotPending = false,
-                    latestFrameResult = result,
-                    validatedHazards = hazardsDecision.validatedHazards,
-                    lastSceneDescription = description
-                )
-            }
-            audioPriorityRouter.route(description, AudioPriority.P3_ON_DEMAND)
+        if (!_uiState.value.isVisionSnapshotPending) return
+        val hazards = evaluateHazardsUseCase(result)
+        val description = describeSceneUseCase(result)
+        _uiState.update {
+            it.copy(
+                isVisionSnapshotPending = false,
+                latestFrameResult = result,
+                validatedHazards = hazards.validatedHazards,
+                lastSceneDescription = description
+            )
         }
+        audioPriorityRouter.route(description, AudioPriority.P3_ON_DEMAND)
     }
 
     fun onOneShotCaptureFailed(reason: String = DEFAULT_CAPTURE_ERROR_MESSAGE) {
+        if (!_uiState.value.isVisionSnapshotPending) return
         _uiState.update { current ->
             current.copy(
                 isVisionSnapshotPending = false,
@@ -427,7 +442,6 @@ class MainViewModel(
     }
 
     companion object {
-        private const val FRESH_FRAME_WINDOW_MS = 1500L
         private const val LISTENING_VOICE_BANNER = "Слушаю адрес назначения..."
         private const val DEFAULT_CAPTURE_ERROR_MESSAGE = "Камера недоступна"
 

@@ -20,6 +20,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -67,6 +68,8 @@ class BluetoothCaneClient(
         private const val HC05_DEFAULT_NAME_PREFIX = "HC-05"
         private const val HC06_DEFAULT_NAME_PREFIX = "HC-06"
         private const val ARGUS_NAME_PREFIX = "ARGUS"
+        private const val RECONNECT_ATTEMPTS = 2
+        private const val RECONNECT_DELAY_MS = 2_000L
 
         internal fun isCaneDeviceName(name: String?): Boolean {
             if (name.isNullOrBlank()) return false
@@ -147,12 +150,24 @@ class BluetoothCaneClient(
                 return@launch
             }
 
-            connectAndReadSocket(
-                adapter = adapter,
-                targetDevice = targetDevice,
-                generation = generation,
-                setErrorStatusOnFailure = true
-            )
+            var wasConnected = connectAndReadSocket(adapter, targetDevice, generation, setErrorStatusOnFailure = true)
+            while (wasConnected && isActive && connectionGeneration.get() == generation) {
+                wasConnected = false
+                for (attempt in 1..RECONNECT_ATTEMPTS) {
+                    delay(RECONNECT_DELAY_MS)
+                    if (connectionGeneration.get() != generation) return@launch
+                    if (!hasBluetoothConnectPermission()) {
+                        _connectionStatus.value = BluetoothConnectionStatus.PERMISSION_REQUIRED
+                        return@launch
+                    }
+                    _connectionStatus.value = BluetoothConnectionStatus.CONNECTING
+                    wasConnected = connectAndReadSocket(adapter, targetDevice, generation, setErrorStatusOnFailure = false)
+                    if (wasConnected) break
+                    if (connectionGeneration.get() == generation) {
+                        _connectionStatus.value = BluetoothConnectionStatus.DISCONNECTED
+                    }
+                }
+            }
         }
     }
 
@@ -245,6 +260,7 @@ class BluetoothCaneClient(
         } finally {
             closeOwnedSocket(socket)
             if (connectionGeneration.get() == generation) {
+                _telemetryFlow.value = null
                 _connectionStatus.value = BluetoothConnectionStatus.DISCONNECTED
             }
         }
@@ -259,6 +275,7 @@ class BluetoothCaneClient(
         activeSocket.getAndSet(null)?.let { socket ->
             runCatching { socket.close() }
         }
+        _telemetryFlow.value = null
         _connectionStatus.value = BluetoothConnectionStatus.DISCONNECTED
     }
 
@@ -324,9 +341,9 @@ class BluetoothCaneClient(
         _connectionStatus.value = BluetoothConnectionStatus.DEMO_MODE
         // Demo sequence: CENTER 60cm -> LEFT 28cm (critical) -> RIGHT 45cm
         emitDemoStep(generation, CaneTelemetry(distanceCm = 60, direction = CaneDirection.CENTER))
-        kotlinx.coroutines.delay(1200)
+        delay(1200)
         emitDemoStep(generation, CaneTelemetry(distanceCm = 28, direction = CaneDirection.LEFT))
-        kotlinx.coroutines.delay(1500)
+        delay(1500)
         emitDemoStep(generation, CaneTelemetry(distanceCm = 45, direction = CaneDirection.RIGHT))
     }
 

@@ -1,12 +1,17 @@
 package com.project.argus
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -25,6 +30,7 @@ import com.project.argus.domain.navigation.RouteProgress
 import com.project.argus.ui.eyesfree.EyesFreeScreen
 import com.project.argus.ui.main.MainUiState
 import com.project.argus.ui.theme.ArgusTheme
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -32,6 +38,57 @@ import org.junit.Test
 class EyesFreeScreenTest {
     @get:Rule
     val compose = createComposeRule()
+
+    @Test
+    fun kyrgyzLabelsAndCriticalAnnouncementFollowTheSelectedLocale() {
+        compose.setContent {
+            val configuration = Configuration(LocalConfiguration.current).apply {
+                setLocale(Locale.forLanguageTag("ky-KG"))
+            }
+            val context = LocalContext.current.createConfigurationContext(configuration)
+            CompositionLocalProvider(LocalConfiguration provides configuration, LocalContext provides context) {
+                TestScreen(
+                    MainUiState(
+                        bluetoothStatus = BluetoothConnectionStatus.CONNECTED,
+                        caneDistanceCm = 45
+                    )
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription("Токтоңуз, тоскоолдук бар. 45 сантиметр").assertExists()
+        compose.onNodeWithText("Даректи үн менен айтуу").assertExists()
+        compose.onNodeWithText("Алдымда эмне бар?").assertExists()
+    }
+
+    @Test
+    fun previewCanOpenAndCloseWithoutLocationOrCamera() {
+        compose.setContent { TestScreen(MainUiState()) }
+        compose.onNodeWithText("Обзор маршрута").performScrollTo().performClick()
+        compose.onNodeWithText("Откуда").assertExists()
+        compose.onNodeWithText("Куда").assertExists()
+        compose.onNodeWithText("Построить").assertIsNotEnabled()
+        compose.onNodeWithText("Закрыть").performClick()
+        compose.onNodeWithText("Маршрут голосом").assertExists()
+    }
+
+    @Test
+    fun typedDestinationAndVoiceSettingsAreDirectlyReachable() {
+        var openedVoiceSettings = false
+        compose.setContent {
+            TestScreen(MainUiState(), speechLanguageControl = {
+                TextButton(onClick = { openedVoiceSettings = true }) { Text("Голос") }
+            })
+        }
+
+        compose.onNodeWithText("Голос").performClick()
+        compose.onNodeWithText("Ввести адрес").performScrollTo().performClick()
+        compose.onNodeWithText("Адрес").assertExists()
+        compose.onNodeWithText("Построить маршрут").assertIsNotEnabled()
+        compose.onNodeWithText("Отмена").performClick()
+
+        compose.runOnIdle { assertEquals(true, openedVoiceSettings) }
+    }
 
     @Test
     fun criticalReadingAndBothActionsAreReachableWithLargeText() {
@@ -148,7 +205,8 @@ private fun TestScreen(
     state: MainUiState,
     onVoice: () -> Unit = {},
     onScene: () -> Unit = {},
-    onStop: () -> Unit = {}
+    onStop: () -> Unit = {},
+    speechLanguageControl: @Composable () -> Unit = {}
 ) {
     ArgusTheme {
         EyesFreeScreen(
@@ -160,7 +218,8 @@ private fun TestScreen(
             onIndoorDemoClick = {},
             onToggleMockCane = {},
             onMockDistanceChanged = {},
-            onMockDirectionChanged = {}
+            onMockDirectionChanged = {},
+            speechLanguageControl = speechLanguageControl
         )
     }
 }

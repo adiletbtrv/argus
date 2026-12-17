@@ -84,7 +84,7 @@ jobs:
         run: >-
           g++ -std=c++17 -Wall -Wextra -Werror
           firmware/direction_logic/test_direction_logic.cpp
-          firmware/direction_logic/direction_logic.cpp
+          firmware/argus_cane/direction_logic.cpp
           -o /tmp/test_direction_logic &&
           /tmp/test_direction_logic
 
