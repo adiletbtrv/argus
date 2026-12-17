@@ -62,8 +62,20 @@ class EyesFreeScreenTest {
     }
 
     @Test
+    fun demoStartsFromActionsWithoutOpeningTheCanePanel() {
+        var started = false
+        compose.setContent { TestScreen(MainUiState(), onRestartDemo = { started = true }) }
+        compose.onNodeWithText("Запустить демо без трости").assertDoesNotExist()
+        compose.onNodeWithText("Все действия").performScrollTo().performClick()
+        compose.onNodeWithText("Запустить демо без трости").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(true, started) }
+    }
+
+    @Test
     fun previewCanOpenAndCloseWithoutLocationOrCamera() {
         compose.setContent { TestScreen(MainUiState()) }
+        compose.onNodeWithText("Обзор маршрута").assertDoesNotExist()
+        compose.onNodeWithText("Все действия").performScrollTo().performClick()
         compose.onNodeWithText("Обзор маршрута").performScrollTo().performClick()
         compose.onNodeWithText("Откуда").assertExists()
         compose.onNodeWithText("Куда").assertExists()
@@ -82,6 +94,8 @@ class EyesFreeScreenTest {
         }
 
         compose.onNodeWithText("Голос").performClick()
+        compose.onNodeWithText("Ввести адрес").assertDoesNotExist()
+        compose.onNodeWithText("Все действия").performScrollTo().performClick()
         compose.onNodeWithText("Ввести адрес").performScrollTo().performClick()
         compose.onNodeWithText("Адрес").assertExists()
         compose.onNodeWithText("Построить маршрут").assertIsNotEnabled()
@@ -207,6 +221,7 @@ private fun TestScreen(
     onVoice: () -> Unit = {},
     onScene: () -> Unit = {},
     onStop: () -> Unit = {},
+    onRestartDemo: () -> Unit = {},
     speechLanguageControl: @Composable () -> Unit = {}
 ) {
     ArgusTheme {
@@ -215,6 +230,7 @@ private fun TestScreen(
             onVoiceRouteClick = onVoice,
             onManualDestinationSubmit = {},
             onStopRouteClick = onStop,
+            onRestartDemo = onRestartDemo,
             onDescribeAheadClick = onScene,
             onIndoorDemoClick = {},
             onToggleMockCane = {},

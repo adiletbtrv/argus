@@ -12,4 +12,5 @@
     <string name="motor_off">Cane motor · simulated off</string>
     <string name="scan_refused">Camera access denied. Tap to retry.</string>
     <string name="voice_stop">Cancel listening</string>
+    <string name="all_actions">All actions</string>
 </resources>

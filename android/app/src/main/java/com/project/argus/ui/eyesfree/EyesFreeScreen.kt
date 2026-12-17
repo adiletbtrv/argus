@@ -4,6 +4,9 @@ import android.content.res.Configuration
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,7 +26,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -103,6 +105,7 @@ fun EyesFreeScreen(
     speechLanguageControl: @Composable () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    var showActions by rememberSaveable { mutableStateOf(false) }
     var showMockSheet by rememberSaveable { mutableStateOf(false) }
     var showTypedAddress by rememberSaveable { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
@@ -158,22 +161,39 @@ fun EyesFreeScreen(
             maxHeightDp = maxHeight.value.toInt(),
             fontScale = fontScale
         )
-        val actionHeight = layout.actionMinHeightDp.coerceAtMost(132).dp
+        val actionHeight = if (layout.mode == EyesFreeLayoutMode.TABLET_WIDE) layout.actionMinHeightDp.dp else 112.dp
+        val spacious = !progress.isActive && !uiState.isMockCaneActive &&
+            layout.mode == EyesFreeLayoutMode.STANDARD_PORTRAIT && fontScale <= 1.15f
+        val heroSize = if (spacious) (maxHeight * 0.22f).coerceIn(88.dp, 196.dp) else 56.dp
 
         @Composable
-        fun ModeControls() {
-            ActionPair(layout.stackSecondaryControls) { live, demo ->
-                OutlinedButton(onClick = onLive, modifier = live, shape = MaterialTheme.shapes.medium,
-                    contentPadding = PaddingValues(8.dp)) {
-                    Text(stringResource(R.string.demo_live))
-                }
-                FilledTonalButton(onClick = onRestartDemo, modifier = demo, shape = MaterialTheme.shapes.medium,
-                    contentPadding = PaddingValues(8.dp)) {
-                    Text(stringResource(if (uiState.isMockCaneActive) R.string.demo_reset else R.string.demo_start))
-                }
-            }
+        fun Status() {
+            EyesFreeHeader(speechLanguageControl)
+            CaneTelemetryPanel(uiState, heroSize)
             if (uiState.isMockCaneActive) {
                 SimulationPresets(uiState.caneDistanceCm, onMockDistanceChanged)
+            }
+        }
+
+        @Composable
+        fun ActiveRoute() {
+            if (progress.isActive) {
+                RouteControls(layout.stackSecondaryControls, onStopRouteClick, onRepeatInstruction)
+            }
+        }
+
+        @Composable
+        fun MoreActions() {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                if (uiState.isMockCaneActive) {
+                    TextButton(onClick = onRestartDemo, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.demo_reset), textAlign = TextAlign.Center)
+                    }
+                }
+                TextButton(onClick = { showActions = true },
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.all_actions), textAlign = TextAlign.Center)
+                }
             }
         }
 
@@ -203,10 +223,10 @@ fun EyesFreeScreen(
                 detail = visionDetail,
                 icon = R.drawable.ic_eyes_free_camera,
                 minHeight = actionHeight,
-                container = colors.surfaceContainerHigh,
+                container = colors.surface,
                 foreground = colors.onSurface,
                 iconTint = colors.secondary,
-                outline = colors.outline,
+                outline = colors.outlineVariant,
                 enabled = !uiState.isVisionSnapshotPending,
                 busyDescription = if (uiState.isVisionSnapshotPending) stringResource(R.string.ef_camera_busy) else null,
                 onClick = onDescribeAheadClick,
@@ -230,24 +250,9 @@ fun EyesFreeScreen(
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        EyesFreeHeader(speechLanguageControl)
-                        CaneTelemetryPanel(uiState = uiState, stackMeta = layout.stackTelemetryMeta)
-                        ModeControls()
-                        RouteControls(
-                            active = progress.isActive,
-                            stacked = layout.stackSecondaryControls,
-                            onStop = onStopRouteClick,
-                            onRepeat = onRepeatInstruction,
-                            onShowPreview = { showPreview = true },
-                            onTypeAddress = { showTypedAddress = true }
-                        )
-                        SecondaryControls(
-                            stacked = layout.stackSecondaryControls,
-                            indoorDemoAction = indoorDemoAction,
-                            isMockCaneActive = uiState.isMockCaneActive,
-                            onIndoorDemoClick = onIndoorDemoClick,
-                            onOpenMockSheet = { showMockSheet = true }
-                        )
+                        Status()
+                        ActiveRoute()
+                        MoreActions()
                     }
                     Column(
                         modifier = Modifier
@@ -271,9 +276,7 @@ fun EyesFreeScreen(
                         .padding(horizontal = layout.horizontalPaddingDp.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    EyesFreeHeader(speechLanguageControl)
-                    CaneTelemetryPanel(uiState = uiState, stackMeta = layout.stackTelemetryMeta)
-                    ModeControls()
+                    Status()
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -283,21 +286,8 @@ fun EyesFreeScreen(
                         VoiceRouteAction(actionModifier = Modifier.weight(1f).fillMaxHeight())
                         DescribeSceneAction(actionModifier = Modifier.weight(1f).fillMaxHeight())
                     }
-                    RouteControls(
-                        active = progress.isActive,
-                        stacked = layout.stackSecondaryControls,
-                        onStop = onStopRouteClick,
-                        onRepeat = onRepeatInstruction,
-                        onShowPreview = { showPreview = true },
-                        onTypeAddress = { showTypedAddress = true }
-                    )
-                    SecondaryControls(
-                        stacked = layout.stackSecondaryControls,
-                        indoorDemoAction = indoorDemoAction,
-                        isMockCaneActive = uiState.isMockCaneActive,
-                        onIndoorDemoClick = onIndoorDemoClick,
-                        onOpenMockSheet = { showMockSheet = true }
-                    )
+                    ActiveRoute()
+                    MoreActions()
                 }
             }
 
@@ -311,28 +301,42 @@ fun EyesFreeScreen(
                         .padding(horizontal = layout.horizontalPaddingDp.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    EyesFreeHeader(speechLanguageControl)
-                    CaneTelemetryPanel(uiState = uiState, stackMeta = layout.stackTelemetryMeta)
-                    ModeControls()
+                    Status()
+                    if (spacious) Box(Modifier.height((this@BoxWithConstraints.maxHeight * 0.05f).coerceAtMost(48.dp)))
                     VoiceRouteAction()
-                    if (!progress.isActive) DescribeSceneAction()
-                    RouteControls(
-                        active = progress.isActive,
-                        stacked = layout.stackSecondaryControls,
-                        onStop = onStopRouteClick,
-                        onRepeat = onRepeatInstruction,
-                        onShowPreview = { showPreview = true },
-                        onTypeAddress = { showTypedAddress = true }
-                    )
-                    if (progress.isActive) DescribeSceneAction()
-                    SecondaryControls(
-                        stacked = layout.stackSecondaryControls,
-                        indoorDemoAction = indoorDemoAction,
-                        isMockCaneActive = uiState.isMockCaneActive,
-                        onIndoorDemoClick = onIndoorDemoClick,
-                        onOpenMockSheet = { showMockSheet = true }
-                    )
+                    ActiveRoute()
+                    DescribeSceneAction()
+                    MoreActions()
                 }
+            }
+        }
+    }
+
+    if (showActions) {
+        ModalBottomSheet(
+            onDismissRequest = { showActions = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp)) {
+                Text(stringResource(R.string.all_actions), style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.semantics { heading() }.padding(bottom = 12.dp))
+
+                @Composable
+                fun Action(label: String, run: () -> Unit) {
+                    TextButton(onClick = { showActions = false; run() },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                        Text(label, Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+                if (!progress.isActive) {
+                    Action(stringResource(R.string.ef_manual_address)) { showTypedAddress = true }
+                    Action(stringResource(R.string.ef_preview_route)) { showPreview = true }
+                    HorizontalDivider()
+                }
+                Action(stringResource(R.string.demo_live), onLive)
+                if (!uiState.isMockCaneActive) Action(stringResource(R.string.demo_start), onRestartDemo)
+                Action(indoorDemoAction, onIndoorDemoClick)
+                Action(stringResource(R.string.ef_virtual_cane)) { showMockSheet = true }
             }
         }
     }
@@ -393,9 +397,7 @@ private fun EyesFreeHeader(speechLanguageControl: @Composable () -> Unit) {
                     Image(
                         painter = painterResource(R.drawable.argus_mark),
                         contentDescription = null,
-                        modifier = Modifier.size(40.dp)
-                            .background(Color(0xFFEFF8FF), MaterialTheme.shapes.small)
-                            .padding(6.dp)
+                        modifier = Modifier.size(32.dp)
                     )
                 }
                 Text(
@@ -411,42 +413,20 @@ private fun EyesFreeHeader(speechLanguageControl: @Composable () -> Unit) {
 }
 
 @Composable
-private fun RouteControls(
-    active: Boolean,
-    stacked: Boolean,
-    onStop: () -> Unit,
-    onRepeat: () -> Unit,
-    onShowPreview: () -> Unit,
-    onTypeAddress: () -> Unit
-) {
+private fun RouteControls(stacked: Boolean, onStop: () -> Unit, onRepeat: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     ActionPair(stacked) { first, second ->
-        if (active) {
-            OutlinedButton(
-                onClick = onRepeat,
-                modifier = first,
-                shape = MaterialTheme.shapes.small
-            ) {
-                Text(stringResource(R.string.ef_repeat_step))
-            }
-            Button(
-                onClick = onStop,
-                modifier = second,
-                shape = MaterialTheme.shapes.small,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.errorContainer,
-                    contentColor = colors.onErrorContainer
-                )
-            ) {
-                Text(stringResource(R.string.ef_stop_route))
-            }
-        } else {
-            OutlinedButton(onClick = onTypeAddress, modifier = first, shape = MaterialTheme.shapes.small) {
-                Text(stringResource(R.string.ef_manual_address))
-            }
-            OutlinedButton(onClick = onShowPreview, modifier = second, shape = MaterialTheme.shapes.small) {
-                Text(stringResource(R.string.ef_preview_route))
-            }
+        Button(
+            onClick = onStop,
+            modifier = first,
+            shape = MaterialTheme.shapes.medium,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = colors.errorContainer,
+                contentColor = colors.onErrorContainer
+            )
+        ) { Text(stringResource(R.string.ef_stop_route), textAlign = TextAlign.Center) }
+        TextButton(onClick = onRepeat, modifier = second) {
+            Text(stringResource(R.string.ef_repeat_step), textAlign = TextAlign.Center)
         }
     }
 }
@@ -464,45 +444,6 @@ private fun ActionPair(
     } else {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             content(touchTarget.weight(1f), touchTarget.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun SecondaryControls(
-    stacked: Boolean,
-    indoorDemoAction: String,
-    isMockCaneActive: Boolean,
-    onIndoorDemoClick: () -> Unit,
-    onOpenMockSheet: () -> Unit
-) {
-    val mockState = stringResource(if (isMockCaneActive) R.string.ef_enabled else R.string.ef_disabled)
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Text(
-            stringResource(R.string.ef_demo_and_sim),
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(top = 4.dp).semantics { heading() }
-        )
-        ActionPair(stacked) { first, second ->
-            FilledTonalButton(
-                onClick = onIndoorDemoClick,
-                modifier = first,
-                shape = MaterialTheme.shapes.small,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-            ) {
-                Text(indoorDemoAction)
-            }
-            TextButton(
-                onClick = onOpenMockSheet,
-                modifier = second.semantics {
-                    stateDescription = mockState
-                },
-                shape = MaterialTheme.shapes.small,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-            ) {
-                Text(stringResource(R.string.ef_virtual_cane))
-            }
         }
     }
 }
@@ -539,7 +480,7 @@ private fun SimulationPresets(distance: Int?, onSet: (Int) -> Unit) {
 @Composable
 private fun CaneTelemetryPanel(
     uiState: MainUiState,
-    stackMeta: Boolean = false
+    heroSize: Dp
 ) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
@@ -569,92 +510,52 @@ private fun CaneTelemetryPanel(
         CaneDirection.CENTER -> stringResource(R.string.ef_straight)
         CaneDirection.RIGHT -> stringResource(R.string.ef_right)
     }
-    val tilt = if (sonar.state == SonarState.NO_DATA) stringResource(R.string.ef_no_data) else direction
-    val readingColor = if (critical) colors.onErrorContainer else colors.onSurface
-    val contextColor = if (critical) colors.onErrorContainer else colors.onSurfaceVariant
-    val iconColor = if (critical) colors.onErrorContainer else colors.secondary
-    val connectionColor = when {
-        critical -> colors.onErrorContainer
-        uiState.isMockCaneActive || uiState.bluetoothStatus == BluetoothConnectionStatus.DEMO_MODE -> colors.tertiary
-        uiState.bluetoothStatus == BluetoothConnectionStatus.CONNECTED -> colors.secondary
-        else -> contextColor
-    }
-    val readingIcon = if (critical) R.drawable.ic_eyes_free_warning else R.drawable.ic_eyes_free_sonar
-
-    Surface(
-        modifier = Modifier.fillMaxWidth().semantics { isTraversalGroup = true },
-        color = if (critical) colors.errorContainer else colors.surface,
-        contentColor = readingColor,
-        shape = MaterialTheme.shapes.large,
-        border = BorderStroke(
-            if (critical) 2.dp else 1.dp,
-            if (critical) colors.error else colors.outlineVariant
-        )
+    val ink = if (critical) colors.onErrorContainer else colors.onBackground
+    val accent = if (critical) colors.onErrorContainer else colors.primary
+    val icon = if (critical) R.drawable.ic_eyes_free_warning else R.drawable.ic_eyes_free_sonar
+    Column(
+        Modifier.fillMaxWidth().semantics { isTraversalGroup = true }
+            .background(if (critical) colors.errorContainer else Color.Transparent, MaterialTheme.shapes.large)
+            .padding(vertical = 12.dp, horizontal = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Row(
-                Modifier.fillMaxWidth().clearAndSetSemantics {
-                    contentDescription = "$sonarLabel. $spokenReading"
-                },
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    painterResource(readingIcon),
-                    contentDescription = null,
-                    tint = iconColor,
-                    modifier = Modifier.size(28.dp)
-                )
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        sonarLabel,
-                        style = type.titleMedium,
-                        color = if (critical) readingColor else contextColor
-                    )
-                    Text(reading, style = if (sonar.distanceCm != null) TelemetryReading else type.titleLarge)
-                }
-            }
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 8.dp),
-                color = if (critical) colors.onErrorContainer.copy(alpha = 0.35f) else colors.outlineVariant
-            )
-            if (stackMeta) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    CaneConnection(connection, contextColor, connectionColor)
-                    Text(stringResource(R.string.ef_tilt_value, tilt), style = type.bodyMedium, color = contextColor)
+        Column(
+            Modifier.clearAndSetSemantics { contentDescription = "$sonarLabel. $spokenReading" },
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (heroSize > 56.dp && !critical) {
+                Box(Modifier.size(heroSize), contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val radius = size.minDimension / 2
+                        drawCircle(accent.copy(alpha = 0.07f), radius * 0.47f)
+                        for (ring in 1..3) {
+                            drawCircle(accent.copy(alpha = 0.32f - ring * 0.08f),
+                                radius * (0.25f + ring * 0.24f), style = Stroke(1.dp.toPx()))
+                        }
+                    }
+                    Icon(painterResource(icon), null, Modifier.size(heroSize * 0.24f), tint = accent)
                 }
             } else {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    modifier = if (heroSize > 56.dp) Modifier.heightIn(min = heroSize) else Modifier,
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    CaneConnection(connection, contextColor, connectionColor, Modifier.weight(1f))
-                    Text(
-                        stringResource(R.string.ef_tilt_value, tilt),
-                        style = type.bodyMedium,
-                        color = contextColor,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Icon(painterResource(icon), null, Modifier.size(22.dp), tint = accent)
+                    Text(sonarLabel, style = type.titleMedium, color = ink)
                 }
             }
+            Text(reading, color = ink, textAlign = TextAlign.Center,
+                style = if (sonar.distanceCm != null) TelemetryReading else type.headlineMedium)
         }
-    }
-}
-
-@Composable
-private fun CaneConnection(label: String, foreground: Color, dot: Color, modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Box(Modifier.size(6.dp).background(dot, CircleShape))
-        Text(
-            label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = foreground,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-        )
+        Text(connection, color = if (critical) ink else colors.onSurfaceVariant,
+            textAlign = TextAlign.Center, style = type.bodyMedium,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        if (sonar.state != SonarState.NO_DATA) {
+            Text(stringResource(R.string.ef_tilt_value, direction), color = ink, style = type.labelMedium)
+        }
     }
 }
 
@@ -693,23 +594,16 @@ private fun EyesFreeAction(
         border = if (focused) BorderStroke(3.dp, foreground) else BorderStroke(1.dp, outline)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier.size(50.dp).background(
-                    color = iconTint.copy(alpha = 0.15f),
-                    shape = MaterialTheme.shapes.medium
-                ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(painterResource(icon), contentDescription = null, tint = iconTint, modifier = Modifier.size(26.dp))
-            }
+            Icon(painterResource(icon), contentDescription = null, tint = iconTint,
+                modifier = Modifier.size(28.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(title, style = type.titleLarge)
                 if (status != null) Text(status, style = type.labelLarge)
-                Text(detail, style = type.bodyLarge)
+                Text(detail, style = type.bodyMedium)
             }
         }
     }

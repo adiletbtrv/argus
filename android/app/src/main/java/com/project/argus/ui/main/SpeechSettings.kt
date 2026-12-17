@@ -27,7 +27,7 @@ internal fun SpeechSettings(app: ArgusApplication, recreate: () -> Unit) {
     val ready = if (en) state.englishVoice != null else if (ky) state.kyrgyzReady else state.russianReady
     val language = if (en) "English" else if (ky) "Кыргызча" else "Русский"
     val unavailable = if (en) "Voice unavailable" else if (ky) "Үн жеткиликсиз" else "Нет голоса"
-    FilledTonalButton(
+    TextButton(
         onClick = { open = true; waiting = false; if (!ready && !state.checking) service.refresh() },
         modifier = Modifier.heightIn(min = 48.dp).semantics { stateDescription = language }
     ) {

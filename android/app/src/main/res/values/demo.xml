@@ -12,4 +12,5 @@
     <string name="motor_off">Мотор трости · имитация без вибрации</string>
     <string name="scan_refused">Доступ к камере запрещен. Нажмите, чтобы повторить.</string>
     <string name="voice_stop">Отменить ввод</string>
+    <string name="all_actions">Все действия</string>
 </resources>

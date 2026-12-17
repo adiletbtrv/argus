@@ -12,4 +12,5 @@
     <string name="motor_off">Таяктын мотору · титирөө жок (демо)</string>
     <string name="scan_refused">Камерага уруксат жок. Кайра басыңыз.</string>
     <string name="voice_stop">Киргизүүнү токтотуу</string>
+    <string name="all_actions">Бардык аракеттер</string>
 </resources>
