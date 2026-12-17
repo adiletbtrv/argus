@@ -42,30 +42,9 @@ function Header({ lang, t }: { lang: Language; t: Copy }) {
   </header>;
 }
 
-function Product({ t, motion }: { t: Copy; motion: boolean }) {
-  const frame = useRef<HTMLElement>(null);
+function Product({ t }: { t: Copy }) {
   const [detail, show] = useState(-1);
-  // Animate the product and its echo independently of the tap targets.
-  useEffect(() => {
-    const plate = frame.current!;
-    if (!motion) return;
-    const shot = plate.querySelector('picture')!;
-    const rings = plate.querySelectorAll('.sonar i');
-    const animations = [
-      shot.animate([
-        { transform: 'translate(-8%, 9%) rotate(-8deg)', opacity: .25 },
-        { transform: 'none', opacity: 1 },
-      ], { duration: 920, easing: 'cubic-bezier(.16,1,.3,1)' }),
-      ...Array.from(rings, (ring, i) => ring.animate([
-        { transform: 'scale(.32)', opacity: 0 },
-        { opacity: 1, offset: .56 },
-        { transform: 'scale(1)', opacity: 1 },
-      ], { duration: 940, delay: (3-i)*95, fill: 'backwards', easing: 'cubic-bezier(.16,1,.3,1)' })),
-    ];
-    return () => animations.forEach(animation => animation.cancel());
-  }, [motion]);
-
-  return <figure ref={frame} className="product" data-part={detail} onKeyDown={e => {
+  return <figure className="product" data-part={detail} onKeyDown={e => {
     if (e.key === 'Escape') show(-1);
   }} onBlur={event => {
     if (!event.currentTarget.contains(event.relatedTarget)) show(-1);
@@ -91,7 +70,7 @@ function Impact({ t }: { t: Copy }) {
       <div><h2>{t.impact}</h2><p>{t.problem}</p><p>{t.repair}</p></div>
       <div>
         <div className="numbers">{['$69', '15×', '$22', '68%'].map((num,i) =>
-          <div key={num}><b>{num}</b>{[t.price,t.cheaper,t.cost,t.margin][i]}</div>)}</div>
+          <div key={num}><b><span>{num}</span></b>{[t.price,t.cheaper,t.cost,t.margin][i]}</div>)}</div>
         <dl>{[t.basic,'Argus','WeWALK','OrCam'].map((name,i) => <div key={name}><dt>{name}</dt><dd>{['$15','$69','$1,070','$3,500+'][i]}</dd></div>)}</dl>
         <small>{t.estimate}</small>
       </div>
@@ -108,6 +87,7 @@ function Impact({ t }: { t: Copy }) {
 
 export function Landing({ lang, open }: { lang: Language; open: (distance?: number) => void }) {
   const t = content[lang];
+  const page = useRef<HTMLDivElement>(null);
   const [distance, setDistance] = useState(45);
   const [motion, setMotion] = useState(() => !matchMedia('(prefers-reduced-motion: reduce)').matches);
   useEffect(() => {
@@ -116,7 +96,24 @@ export function Landing({ lang, open }: { lang: Language; open: (distance?: numb
     preference.addEventListener('change', sync);
     return () => preference.removeEventListener('change', sync);
   }, []);
-  return <div className="landing" id="home" data-motion={motion}>
+  // Run each entrance once. Nothing is hidden while JS or the observer is pending.
+  useEffect(() => {
+    if (!motion || !('IntersectionObserver' in window)) return;
+    const targets = page.current!.querySelectorAll('.numbers, .people figure, .how-copy .columns, footer .wrap, .explore');
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        entry.target.classList.add('present');
+        observer.unobserve(entry.target);
+      }
+    }, { rootMargin: '0px 0px -6% 0px' });
+    targets.forEach(node => observer.observe(node));
+    return () => {
+      observer.disconnect();
+      targets.forEach(node => node.classList.remove('present'));
+    };
+  }, [motion]);
+  return <div ref={page} className="landing" id="home" data-motion={motion}>
     <a className="skip" href="#main">{t.skip}</a>
     <Header lang={lang} t={t}/>
     <main id="main">
@@ -129,7 +126,7 @@ export function Landing({ lang, open }: { lang: Language; open: (distance?: numb
             <a href="#how">{t.learn}<ArrowDown size={18}/></a>
           </div>
         </div>
-        <Product t={t} motion={motion}/>
+        <Product t={t}/>
       </section>
       <div className="awards"><div className="wrap">
         {[0,3].map(i => <div className="award" key={i}><Trophy aria-hidden="true"/><b>{t.award[i]}</b><div>{t.award[i+1]}<small>{t.award[i+2]} · 2026</small></div></div>)}

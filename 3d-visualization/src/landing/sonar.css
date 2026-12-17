@@ -20,6 +20,8 @@
   padding-bottom:clamp(24px,3.6vw,62px);
 }
 .echo-scene {
+  position:relative;
+  color:#8bdaff;
   display:block;
   width:100%;
   align-self:start;
@@ -28,7 +30,26 @@
   user-select:none;
   cursor:ew-resize;
 }
-.echo-scene image { pointer-events:none }
+.echo-scene svg { display:block; width:100%; overflow:visible; pointer-events:none }
+/* The 48 x 176 rings are centered on (343, 244) in the 1000 x 655 drawing. */
+.pulses { position:absolute; inset:0; pointer-events:none }
+.pulses i {
+  position:absolute; left:31.9%; top:23.82%; width:4.8%; height:26.87%;
+  border-radius:50%; border:clamp(1px,.14vw,2.5px) solid #90d9ff;
+  box-shadow:0 0 0 2px #57bfff30, inset 0 0 0 2px #57bfff30;
+}
+.pulses .returning { border-color:currentColor; box-shadow:none }
+.pulses .reflection {
+  position:absolute; left:var(--impact); top:11.6%; width:10.6%; height:51.3%;
+  background:radial-gradient(ellipse 100% 50% at left, currentColor, transparent);
+}
+.pulses .catch {
+  position:absolute; left:27.9%; top:28.55%; width:9.2%; height:16.18%;
+  background:radial-gradient(closest-side, currentColor, transparent);
+}
+.pulses .catch::after {
+  content:""; position:absolute; inset:26% 35%; border:1px solid currentColor; border-radius:50%;
+}
 .test-panel::before {
   content:"";
   position:absolute;
@@ -38,21 +59,16 @@
     radial-gradient(ellipse 39% 16% at 30% 70%, #29669d5c, transparent),
     radial-gradient(ellipse 48% 80% at 24% 29%, #1a4671, transparent);
 }
-@property --flight {
-  syntax:"<length>";
-  inherits:true;
-  initial-value:265px;
-}
+
 .bollard { transform:translateX(var(--flight)) }
 .front,.returning,.reflection,.catch { opacity:0 }
-.echo-scene { color:#ffe4b6 }
 [data-warning=true] .echo-scene { color:#ffab59 }
-.viewing .test-panel * { animation-play-state:paused!important }
 [data-motion=true] .echo-scene[data-drag=false] {
-  transition:--flight .46s var(--ease),color .32s;
+  .bollard, .guide ellipse { transition:transform .42s var(--ease) }
+  .reflection { transition:left .42s var(--ease) }
 }
 [data-motion=true] .in-view .echo-scene[data-drag=false] {
-  .guide { opacity:.58 }
+  .guide { opacity:.28 }
   .catch { animation:catch-light var(--period) ease-out infinite }
   .front { animation:transmit var(--period) linear infinite }
   .front:nth-child(2) { animation-delay:.13s }
@@ -67,14 +83,14 @@
 @keyframes transmit {
   0% { opacity:0; transform:translateX(0) scale(.3) }
   10%,32% { opacity:1 }
-  43%,100% { opacity:0; transform:translateX(var(--flight)) scale(1.63) }
+  43%,100% { opacity:0; transform:translateX(var(--pulse-offset)) scale(1.63) }
 }
 @keyframes scatter {
   0%,32%,65%,100% { opacity:0 }
-  41% { opacity:.95 }
+  41% { opacity:.82 }
 }
 @keyframes receive {
-  0%,41% { opacity:0; transform:translateX(var(--flight)) scale(1.42) }
+  0%,41% { opacity:0; transform:translateX(var(--pulse-offset)) scale(1.42) }
   48%,69% { opacity:.94 }
   84%,100% { opacity:0; transform:translateX(0) scale(.26) }
 }

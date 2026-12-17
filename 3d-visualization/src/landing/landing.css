@@ -33,11 +33,11 @@ html.site.viewing { overflow:hidden }
 .product { position:absolute; inset:0 -5% 0 47%; isolation:isolate; overflow:hidden }
 .product picture { display:block; position:absolute; inset:0; pointer-events:none; transform-origin:38% 75% }
 .product .cane { position:absolute; width:auto; height:103%; max-width:none; bottom:-9%; left:50%; transform:translateX(-50%); filter:drop-shadow(14px 25px 15px #13324d30); pointer-events:none }
-.sonar { position:absolute; top:52%; left:50%; width:77%; aspect-ratio:1; transform:translate(-50%,-50%); border-radius:50%; background:#edf4fa }
+.sonar { position:absolute; top:52%; left:50%; width:77%; aspect-ratio:1; transform:translate(-50%,-50%); border-radius:50%; background:radial-gradient(circle,#b3d4f5,#f0f6fc 70%) }
 .sonar i { position:absolute; inset:0; border:1px solid #145da03d; border-radius:50% }
-.sonar i:nth-child(2) { inset:8%; background:#deecf8 }
-.sonar i:nth-child(3) { inset:17%; background:#c9e1f6 }
-.sonar i:nth-child(4) { inset:27%; background:#b0d1f0 }
+.sonar i:nth-child(2) { inset:8%; background:#dcecf880 }
+.sonar i:nth-child(3) { inset:17%; background:#c9e1f687 }
+.sonar i:nth-child(4) { inset:27%; background:radial-gradient(circle at 40% 38%,#b4dbff,#97c1e8) }
 .point { position:absolute; z-index:1; font-size:.83rem; font-weight:650 }
 .point-0 { top:27%; right:26% }
 .point-1 { top:60%; left:47% }
@@ -96,17 +96,6 @@ html.site.viewing { overflow:hidden }
 }
 .landing ::selection { background:#a7dbff; color:#061626 }
 .site { scrollbar-color:#386692 #e5eff7 }
-@supports (animation-timeline:view()) {
-  .landing[data-motion=true] .product[data-part="-1"] .sonar {
-    animation:expand-signal linear both;
-    animation-timeline:view();
-    animation-range:exit 0% exit 95%;
-  }
-  @keyframes expand-signal {
-    from { scale:1 }
-    to { scale:1.45; opacity:.1 }
-  }
-}
 /* Pin the center of each echo to the selected component. */
 .product[data-part="0"] .sonar { transform:translate(-24%,-76%) scale(.7) }
 .product[data-part="1"] .sonar { transform:translate(-52%,-42%) scale(.82) }
@@ -124,7 +113,7 @@ html.site.viewing { overflow:hidden }
   .point p { transition:opacity .18s, transform .23s ease-out, visibility 0s }
   .point p[aria-hidden=true] { transition:opacity .14s, transform .14s, visibility 0s .14s }
   .point button,.point svg { transition:transform .23s, border-color .2s, background-color .2s }
-  .pitch h1 span { animation:unveil .8s cubic-bezier(.16,1,.3,1) }
+
   .pitch .actions a:hover svg { transform:translateY(4px) }
   .landing .cta svg,.folds summary svg,.actions a svg { transition:transform .24s ease-out }
   .landing button.cta:is(:hover,:focus-visible) svg { transform:rotate(-15deg) }
@@ -132,10 +121,7 @@ html.site.viewing { overflow:hidden }
   .folds details[open]>:not(summary) { animation:arrive .25s ease-out }
   .viewer[open] { animation:detail-in .22s ease-out }
 }
-@keyframes unveil {
-  from { clip-path:inset(-10% 75% -10% 0); transform:translateY(12%) }
-  to { clip-path:inset(-10% -4% -10% 0); transform:none }
-}
+
 @keyframes arrive { from { transform:translateY(8px); opacity:0 } }
 @keyframes detail-in { from { transform:scale(.97); opacity:0 } }
 
@@ -189,7 +175,7 @@ html.site.viewing { overflow:hidden }
   .landing .cta { min-height:52px; font-size:.88rem; padding-inline:1rem; gap:8px }
   .product { position:relative; inset:auto; height:min(90vw,445px); margin:0 -4% }
   .product .cane { width:auto; height:106%; transform:translate(-50%,-43%); filter:none }
-  .sonar { width:min(74%,350px); top:53% }
+  .sonar { width:min(74%,350px); top:50% }
   .point { position:static; animation:none }
   .point button { position:absolute; z-index:1 }
   .point-0 button { top:25%; right:28% }
@@ -199,7 +185,7 @@ html.site.viewing { overflow:hidden }
     font-size:.8rem; line-height:1.4; padding:10px;
     transform-origin:90% 75%;
   }
-  .product figcaption { font-size:.67rem; bottom:5%; right:5% }
+  .product figcaption { font-size:.67rem; bottom:3%; right:5% }
   .awards .wrap { width:98%; padding-block:23px }
   .award { font-size:.79rem }
   .award b { font-size:1.35rem }
@@ -213,20 +199,82 @@ html.site.viewing { overflow:hidden }
   .documents { gap:0 18px; margin-top:3rem; font-size:.83rem }
   .documents b { flex-basis:100%; margin-bottom:10px }
   .folds li { grid-template-columns:1fr }
-
 }
 @media (max-width:400px) {
   .pitch .actions { gap:10px; font-size:.79rem }
   .pitch .cta { font-size:.8rem; padding-inline:12px }
   .pitch a { gap:4px }
-
 }
-.landing[data-motion=false] * { transition:none!important; animation:none!important }
+.landing[data-motion=false] *, .landing[data-motion=false] *::before, .landing[data-motion=false] *::after { transition:none!important; animation:none!important }
 
-/* Skip offscreen layout on long mobile pages. Keep anchor targets measurable. */
-@media (max-width: 720px) {
-  .landing :is(#how,#impact,#team,#contact):not(:target) {
-    content-visibility:auto;
-    contain-intrinsic-size:auto 1100px;
+/* The signal starts at the grip, spreads through the hero and returns at the sensor. */
+.landing { --settle:cubic-bezier(.18,.84,.22,1) }
+.landing[data-motion=true] .product picture { animation:align-cane .92s var(--settle) backwards }
+@keyframes align-cane {
+  from { transform:translate(-14%,16%) rotate(-10deg); opacity:.52 }
+}
+.sonar i { animation:focus-ring .85s var(--settle) backwards }
+.sonar i:nth-child(1) { animation-delay:.32s }
+.sonar i:nth-child(2) { animation-delay:.23s }
+.sonar i:nth-child(3) { animation-delay:.14s }
+@keyframes focus-ring { from { transform:scale(.42); opacity:.1 } }
+.product[data-part="-1"] .sonar::after {
+  content:""; position:absolute; inset:0; border:2px solid #237ac7; border-radius:50%;
+  opacity:0; animation:ping 2.25s .64s 2 cubic-bezier(.21,.53,.36,.95);
+}
+.pitch h1 span { animation:title-lock .78s var(--settle) backwards }
+@keyframes title-lock { from { transform:translateY(24%); opacity:.28 } }
+.pitch p,.pitch .actions { animation:arrive .6s .14s var(--settle) backwards }
+.pitch .actions { animation-delay:.22s }
+.mast nav.expanded { animation:arrive .24s var(--settle) }
+.mast nav a { position:relative }
+@media (hover:hover) and (min-width:881px) {
+  .landing .mast nav a:hover { text-decoration:none }
+  .mast nav a::after {
+    content:""; position:absolute; inset:auto 0 -4px; height:2px; background:var(--blue);
+    transform-origin:left; transform:scaleX(0); transition:transform .26s var(--settle);
   }
+  .mast nav a:is(:hover,:focus-visible)::after { transform:scaleX(1) }
+}
+@supports (animation-timeline:view()) and (animation-range:entry 0% entry 100%) {
+  .product { view-timeline-name:--product }
+  .landing[data-motion=true] .product[data-part="-1"] .sonar {
+    animation:expand-signal linear both;
+    animation-timeline:--product;
+    animation-range:exit 0% exit 85%;
+  }
+  .landing[data-motion=true] .product picture {
+    animation:align-cane .92s var(--settle) backwards, follow-shaft linear both;
+    animation-timeline:auto, --product;
+    animation-range:normal, exit 0% exit 90%;
+  }
+  @keyframes expand-signal { to { scale:1.5; opacity:.1 } }
+  @keyframes follow-shaft { from { translate:0 0; scale:1 } to { translate:2% -2%; scale:1.11 } }
+  .landing[data-motion=true] .echo-scene {
+    animation:track-sensor linear both;
+    animation-timeline:view();
+    animation-range:entry 0% entry 90%;
+  }
+  @keyframes track-sensor { from { transform:translateY(12%); opacity:.55 } to { transform:none; opacity:1 } }
+}
+.numbers b { overflow:clip }
+.numbers b span { display:block }
+.numbers.present span { animation:roll-in .62s var(--settle) backwards }
+.numbers.present div:nth-child(even) span { animation-delay:.09s }
+@keyframes roll-in { from { transform:translateY(90%) } }
+.how-copy .columns.present h3,.landing footer .present h2 { animation:title-lock .62s var(--settle) backwards }
+.explore.present .cta svg { animation:turn-cube .72s var(--settle) }
+@keyframes turn-cube { from { transform:rotate(-60deg) } }
+.people .present img { animation:portrait .64s var(--settle) backwards }
+@keyframes portrait { from { opacity:.46; transform:scale(.92) translateY(6%) } }
+@media (min-width:881px) {
+  .people figure:nth-child(2) img { animation-delay:60ms }
+  .people figure:nth-child(3) img { animation-delay:120ms }
+  .people figure:nth-child(4) img { animation-delay:180ms }
+  .people figure:nth-child(5) img { animation-delay:240ms }
+}
+.viewing .landing *, .viewing .sonar::after { animation-play-state:paused!important }
+@media (prefers-reduced-motion:reduce) {
+  .landing .mast nav a::after { transition:none }
+  .landing .channels b { transition:color .12s!important }
 }
