@@ -53,10 +53,10 @@ html.site.viewing { overflow:hidden }
 .product figcaption { position:absolute; right:9%; bottom:5%; font-size:.75rem; font-weight:600; color:#46637a }
 .awards { background:var(--blue); color:white }
 .awards .wrap { min-height:132px; padding:28px 0; justify-content:space-evenly }
-.award { width:50%; justify-content:center; gap:clamp(12px,1.5vw,26px); font-weight:650; line-height:1.4; font-size:clamp(.95rem,1.25vw,1.2rem) }
+.award { flex:1; padding-inline:10px; justify-content:center; gap:clamp(12px,1.5vw,26px); font-weight:650; line-height:1.4; font-size:clamp(.95rem,1.25vw,1.2rem) }
 .award + .award { border-left:1px solid #ffffff66 }
 .award svg { width:clamp(32px,3.2vw,50px); height:auto; stroke-width:1.5 }
-.award b { font-size:clamp(1.65rem,2.65vw,2.8rem); letter-spacing:-.045em; white-space:nowrap }
+.award b { font-size:clamp(1.5rem,2.2vw,2.5rem); letter-spacing:-.045em; white-space:nowrap }
 .award small { display:block; margin-top:4px; font-weight:500; color:#e0eefc }
 .block-space { padding-block:clamp(4.4rem,8vw,8.5rem) }
 .landing h2 { font-size:clamp(2.3rem,4.2vw,4.8rem); line-height:1.07; max-width:21ch; margin-bottom:.85em }
@@ -139,7 +139,8 @@ html.site.viewing { overflow:hidden }
   .product { right:-3% }
   .product .cane { height:auto; width:98%; top:50%; transform:translate(-50%,-41%) }
   .columns { gap:5% }
-  .award { font-size:.86rem }
+  .award { font-size:.86rem; flex-wrap:wrap; gap:8px; text-align:center }
+  .award>div { flex-basis:100% }
 }
 @media (max-width:880px) {
   .mast { height:75px }
@@ -154,8 +155,7 @@ html.site.viewing { overflow:hidden }
   .point p { width:min(215px,31vw); padding:12px; line-height:1.4 }
   .columns { grid-template-columns:1fr; gap:36px }
   .people { grid-template-columns:repeat(3,1fr); gap:2rem 1.2rem }
-  .award { flex-wrap:wrap; gap:8px; text-align:center; padding-inline:8px }
-  .award>div { flex-basis:100% }
+
   .product figcaption { bottom:2% }
   .landing h1 { font-size:7.8vw }
   .landing .hero { min-height:450px; padding-block:42px }
@@ -186,7 +186,9 @@ html.site.viewing { overflow:hidden }
     transform-origin:90% 75%;
   }
   .product figcaption { font-size:.67rem; bottom:3%; right:5% }
-  .awards .wrap { width:98%; padding-block:23px }
+  .awards .wrap { flex-direction:column; align-items:stretch; padding-block:8px }
+  .awards .award { display:grid; grid-template-columns:32px 30% 1fr; padding:16px 0; text-align:left }
+  .award + .award { border-left:0; border-top:1px solid #ffffff66 }
   .award { font-size:.79rem }
   .award b { font-size:1.35rem }
   .award svg { width:25px }

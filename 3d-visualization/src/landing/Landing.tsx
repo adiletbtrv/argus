@@ -17,7 +17,7 @@ const people = [
   ['aziret', 'Aziret Mondoshev', 'Азирет Мондошев'],
 ];
 const sections = ['how', 'impact', 'team'];
-const dates = ['11.2026', '01.12.2026', '02.12.2026', '12.2026', '2027', '2028-29'];
+const dates = ['11.2026', '01.12.2026', '02.12.2026', '06.12.2026', '17.12.2026', '2027', '2028-29'];
 const email = 'zhanelusonkulova@gmail.com';
 
 function Header({ lang, t }: { lang: Language; t: Copy }) {
@@ -129,7 +129,7 @@ export function Landing({ lang, open }: { lang: Language; open: (distance?: numb
         <Product t={t}/>
       </section>
       <div className="awards"><div className="wrap">
-        {[0,3].map(i => <div className="award" key={i}><Trophy aria-hidden="true"/><b>{t.award[i]}</b><div>{t.award[i+1]}<small>{t.award[i+2]} · 2026</small></div></div>)}
+        {t.awards.map(([rank, event, field]) => <div className="award" key={event}><Trophy aria-hidden="true"/><b>{rank}</b><div>{event}<small>{field} · 2026</small></div></div>)}
       </div></div>
       <section id="how">
         <DistanceDemo t={t} cm={distance} set={setDistance} motion={motion} toggle={() => setMotion(!motion)}/>
