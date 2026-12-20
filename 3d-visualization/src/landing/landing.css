@@ -55,7 +55,7 @@ html.site.viewing { overflow:hidden }
 .awards .wrap { min-height:132px; padding:28px 0; justify-content:space-evenly }
 .award { flex:1; padding-inline:10px; justify-content:center; gap:clamp(12px,1.5vw,26px); font-weight:650; line-height:1.4; font-size:clamp(.95rem,1.25vw,1.2rem) }
 .award + .award { border-left:1px solid #ffffff66 }
-.award svg { width:clamp(32px,3.2vw,50px); height:auto; stroke-width:1.5 }
+.award svg { flex:none; width:clamp(32px,3.2vw,50px); height:auto; stroke-width:1.5 }
 .award b { font-size:clamp(1.5rem,2.2vw,2.5rem); letter-spacing:-.045em; white-space:nowrap }
 .award small { display:block; margin-top:4px; font-weight:500; color:#e0eefc }
 .block-space { padding-block:clamp(4.4rem,8vw,8.5rem) }
@@ -104,7 +104,7 @@ html.site.viewing { overflow:hidden }
 .point button[aria-expanded=true] svg { background:var(--ink) }
 .point-0 p { transform-origin:92% 0 }
 .point-1 p { transform-origin:8% 0 }
-@media (prefers-reduced-motion:no-preference) {
+@media screen {
   html.site:has(.landing[data-motion=true]) { scroll-behavior:smooth }
   .sonar { transition:transform .54s cubic-bezier(.22,1,.36,1) }
   .sonar em { animation:ping 1.15s .12s ease-out forwards }
@@ -279,4 +279,26 @@ html.site.viewing { overflow:hidden }
 @media (prefers-reduced-motion:reduce) {
   .landing .mast nav a::after { transition:none }
   .landing .channels b { transition:color .12s!important }
+}
+
+.reading-tools, .reading-tools button, .reader-bar>div { display:flex; align-items:center }
+.reading-tools { justify-content:flex-end; gap:24px; font-size:.875rem; font-weight:650; color:var(--ink); padding-top:4px }
+.reading-tools button { gap:8px; min-height:44px; color:inherit }
+.reading-tools>button:hover { text-decoration:underline; text-underline-offset:4px }
+.reader { margin:auto; width:min(92vw,640px); max-height:90dvh; color:var(--ink); background:#fff; border-radius:20px; overscroll-behavior:contain }
+.reader::backdrop { background:#071f39aa }
+.reader-bar, .reader article { padding:clamp(16px,4vw,32px) }
+.reader-bar { border-bottom:1px solid var(--line); padding-block:14px }
+.reader-bar>div { justify-content:space-between }
+.reader-bar h2,.reader article h3 { font-size:1.35rem; line-height:1.3 }
+.reader-bar>div button { justify-content:center; min-width:44px }
+.reader select { display:block; width:100%; min-height:46px; border:1px solid #547795; border-radius:8px; padding:6px; margin:4px 0 12px; font-size:1rem }
+.reader-bar .cta { min-height:48px; color:white }
+.reader p { margin-top:12px; font-weight:500; font-size:1.05rem; line-height:1.6 }
+.reader p:empty { display:none }
+html:has(.reader[open]) { overflow:hidden }
+@media (max-width:720px) {
+  .reading-tools { justify-content:space-between; gap:6px; font-size:.8rem }
+  .reading-tools button { font-size:inherit; gap:5px }
+  .reading-tools>button svg { flex:none }
 }

@@ -6,7 +6,7 @@ import { EchoScene, near, far } from './EchoScene';
 import './sonar.css';
 
 const stops = [70, 55, 45];
-export function DistanceDemo({ t, cm, set, motion, toggle }: { motion: boolean; toggle: () => void; t: Copy; cm: number; set: (cm: number) => void }) {
+export function DistanceDemo({ t, cm, set }: { t: Copy; cm: number; set: (cm: number) => void }) {
   const [step, setStep] = useState<number | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   const pause = sonarPauseMs(cm);
@@ -87,9 +87,6 @@ export function DistanceDemo({ t, cm, set, motion, toggle }: { motion: boolean; 
       </div>
       <div className="studio-note">
         <small>{t.demo}. {t.note}</small>
-        <button className="motion-control" role="switch" aria-checked={motion} onClick={toggle}>
-          {t.motion}<span/>
-        </button>
       </div>
     </div>
   </div>;

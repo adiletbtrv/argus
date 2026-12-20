@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUpRight, Box, ChevronDown, Globe2, Mail, Menu, Plus, Se
 import { languages, type Language } from '../language';
 import { DistanceDemo } from './DistanceDemo';
 import { content, type Copy } from './content';
+import { Reader } from './Reader';
 import logo from './mark.webp';
 import cane from './cane.webp';
 import smallCane from './cane-small.webp';
@@ -113,9 +114,27 @@ export function Landing({ lang, open }: { lang: Language; open: (distance?: numb
       targets.forEach(node => node.classList.remove('present'));
     };
   }, [motion]);
+  const chapters = [
+    ['Argus Smart Cane', t.intro, ...t.tip, ...t.awards.map(([rank,event,field]) => [event, '2026', rank, field].join(', '))],
+    [t.nav[0], t.touch, t.hardware, t.voice, t.software, t.demo, t.note, t.demoText],
+    [t.why, t.impact, t.problem, t.repair, t.estimate, '$69 - '+t.price, '15× - '+t.cheaper, '$22 - '+t.cost, '68% - '+t.margin,
+      t.basic+' - $15', 'Argus - $69', 'WeWALK - $1,070', 'OrCam - $3,500+'],
+    [t.details[0], t.reach, t.markets, t.forecast, '2027 - 170 / 110', '2028 - 450 / 300', '2029 - 800 / 550'],
+    [t.details[1], t.scale, t.compare],
+    [t.details[2], t.sales, t.economics],
+    [t.details[3], ...t.history.map((item,i) => dates[i]+'. '+item)],
+    [t.team, ...people.map(([,en,ru],i) => (lang === 'en' ? en : ru)+', '+t.roles[i])],
+    [t.contact, t.ask, t.partners, email, '+996 999 001 911', 'Telegram, @utoopiai', t.flyer, t.deck],
+  ];
   return <div ref={page} className="landing" id="home" data-motion={motion}>
     <a className="skip" href="#main">{t.skip}</a>
     <Header lang={lang} t={t}/>
+    <div className="wrap reading-tools">
+      <Reader lang={lang} chapters={chapters}/>
+      <button className="motion-control" role="switch" aria-checked={motion} onClick={() => setMotion(!motion)}>
+        {t.motion}<span/>
+      </button>
+    </div>
     <main id="main">
       <section className="wrap hero">
         <div className="pitch">
@@ -132,7 +151,7 @@ export function Landing({ lang, open }: { lang: Language; open: (distance?: numb
         {t.awards.map(([rank, event, field]) => <div className="award" key={event}><Trophy aria-hidden="true"/><b>{rank}</b><div>{event}<small>{field} · 2026</small></div></div>)}
       </div></div>
       <section id="how">
-        <DistanceDemo t={t} cm={distance} set={setDistance} motion={motion} toggle={() => setMotion(!motion)}/>
+        <DistanceDemo t={t} cm={distance} set={setDistance}/>
         <div className="wrap how-copy">
           <div className="columns">
             <div><h3>{t.touch}</h3><p>{t.hardware}</p></div>
