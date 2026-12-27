@@ -281,24 +281,41 @@ html.site.viewing { overflow:hidden }
   .landing .channels b { transition:color .12s!important }
 }
 
-.reading-tools, .reading-tools button, .reader-bar>div { display:flex; align-items:center }
-.reading-tools { justify-content:flex-end; gap:24px; font-size:.875rem; font-weight:650; color:var(--ink); padding-top:4px }
+.reading-tools, .reading-tools button, .reader-head, .reader-progress, .reader-controls { display:flex; align-items:center }
+.reading-tools { justify-content:flex-end; gap:24px; font-size:.9rem; font-weight:650; color:var(--ink); padding-top:4px }
 .reading-tools button { gap:8px; min-height:44px; color:inherit }
 .reading-tools>button:hover { text-decoration:underline; text-underline-offset:4px }
-.reader { margin:auto; width:min(92vw,640px); max-height:90dvh; color:var(--ink); background:#fff; border-radius:20px; overscroll-behavior:contain }
+.reading-tools svg { flex:none }
+.reader { margin:auto; width:min(94vw,600px); max-height:90vh; max-height:90dvh; color:var(--ink); background:#fff; border-radius:20px; overflow:auto; overscroll-behavior:contain }
 .reader::backdrop { background:#071f39aa }
-.reader-bar, .reader article { padding:clamp(16px,4vw,32px) }
-.reader-bar { border-bottom:1px solid var(--line); padding-block:14px }
-.reader-bar>div { justify-content:space-between }
-.reader-bar h2,.reader article h3 { font-size:1.35rem; line-height:1.3 }
-.reader-bar>div button { justify-content:center; min-width:44px }
-.reader select { display:block; width:100%; min-height:46px; border:1px solid #547795; border-radius:8px; padding:6px; margin:4px 0 12px; font-size:1rem }
-.reader-bar .cta { min-height:48px; color:white }
-.reader p { margin-top:12px; font-weight:500; font-size:1.05rem; line-height:1.6 }
-.reader p:empty { display:none }
+.reader-bar, .reader article { padding:clamp(16px,4vw,28px) }
+.reader-bar { border-bottom:1px solid var(--line); padding-top:12px; background:#f1f7fc }
+.reader-head { justify-content:space-between; margin-bottom:8px }
+.reader-head h2, .reader article h3 { font-size:1.35rem; line-height:1.3; overflow-wrap:anywhere }
+.reader button { justify-content:center; min-width:46px; min-height:46px; border-radius:50% }
+.reader button:disabled { opacity:.4; cursor:default }
+.reader button:not(.cta):enabled:hover { background:#daeaf8 }
+.reader-fields { display:grid; grid-template-columns:minmax(0,1fr) minmax(5.6rem,auto); gap:14px }
+.reader-fields label { min-width:0; font-size:.88rem }
+.reader select { display:block; width:100%; min-height:46px; border:1px solid #547795; border-radius:8px; padding:6px; margin-top:4px; background:white; color:inherit; font-size:1rem }
+.reader-progress { gap:12px; margin:6px 0; font-variant-numeric:tabular-nums }
+.reader-progress input { width:100%; min-width:0; height:44px; accent-color:var(--blue); touch-action:pan-y }
+.reader-controls { justify-content:center; gap:clamp(6px,3vw,24px) }
+.reader-controls .cta { min-height:50px; min-width:0; width:13rem; padding:8px 12px; white-space:normal; line-height:1.3; font-size:1rem; overflow-wrap:anywhere }
+.reader p, .reader article a { margin-top:10px; font-weight:500; font-size:1.05rem; line-height:1.65; overflow-wrap:anywhere }
+.reader [role=status] { text-align:center; font-size:1rem }
+.reader [role=status]:empty { display:none }
+.reader article a { display:block; padding:8px 0; text-decoration:underline; text-underline-offset:4px; color:var(--blue) }
 html:has(.reader[open]) { overflow:hidden }
 @media (max-width:720px) {
-  .reading-tools { justify-content:space-between; gap:6px; font-size:.8rem }
-  .reading-tools button { font-size:inherit; gap:5px }
-  .reading-tools>button svg { flex:none }
+  .reading-tools { justify-content:space-between; gap:6px; font-size:.82rem; flex-wrap:wrap }
+  .reading-tools>button { font-size:inherit; gap:5px }
+}
+@media (max-width:25rem) {
+  .reader-fields { grid-template-columns:1fr; gap:8px }
+  .reader-controls .cta { gap:4px; padding-inline:4px }
+  .reader-controls .cta svg { display:none }
+  .awards .award { grid-template-columns:30px max-content 1fr; column-gap:10px }
+  .award b { font-size:1.1rem }
+  .award>div { overflow-wrap:anywhere }
 }

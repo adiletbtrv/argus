@@ -68,8 +68,9 @@ export function DistanceDemo({ t, cm, set }: { t: Copy; cm: number; set: (cm: nu
           <strong>{cm}</strong> {t.unit}
         </div>
         <div className="channels" aria-live="polite" aria-atomic="true">
-          <p><Volume2/>{t.audio}<b key={t.audio+warning}>{warning ? t.warn : t.route}</b></p>
-          <p><Vibrate style={{ animationDuration: Math.max(350, pause + 120) + 'ms' }}/>{t.motor}<b key={t.motor+(pause>0)}>{pause > 0 ? t.on : t.off}</b></p>
+          {playing && <span className="sr-only">{cm} {t.unit}. </span>}
+          <p><Volume2 aria-hidden="true"/>{t.audio} <b key={t.audio+warning}>{warning ? t.warn : t.route}</b></p>
+          <p><Vibrate aria-hidden="true" style={{ animationDuration: Math.max(350, pause + 120) + 'ms' }}/>{t.motor} <b key={t.motor+(pause>0)}>{pause > 0 ? t.on : t.off}</b></p>
         </div>
       </div>
       <div className="transport">
