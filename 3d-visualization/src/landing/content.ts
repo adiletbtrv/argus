@@ -3,7 +3,7 @@ import type { Language } from '../language';
 export const content = {
   en: {
     nav: ['How it works', 'Impact', 'Team'], menu: 'Menu', contact: 'Get in touch', skip: 'Skip to content',
-    listen: 'Listen to the site', language: 'Site language', results: 'Competition results',
+    listen: 'Listen to the site', productName: 'Smart Cane', twinTitle: 'Digital Twin', results: 'Competition results',
     intro: 'A modular smart cane that pairs touch and voice to guide blind and low-vision people.',
     open: 'Explore in 3D', learn: 'How it works', concept: 'Production concept', grip: 'Haptic grip', module: 'Control module',
     tip: ['Feel a pulse in the handle when the sensor detects a nearby obstacle.', 'The controller runs the distance sensor and motor even without a phone.'],
@@ -34,7 +34,7 @@ export const content = {
     mail: 'Email the team', flyer: 'Flyer (EN)', deck: 'Pitch deck (RU)', loading: 'Opening the 3D model', back: 'Back to Argus', fail: 'The model could not load. Reopen the page or try the offline version.',
   },
   ru: {
-    listen: 'Слушать сайт', language: 'Язык сайта', results: 'Результаты конкурсов',
+    listen: 'Слушать сайт', productName: 'Умная трость', twinTitle: 'Цифровой двойник', results: 'Результаты конкурсов',
     nav: ['Как работает', 'О проекте', 'Команда'], menu: 'Меню', contact: 'Связаться', skip: 'К содержанию',
     intro: 'Умная трость для незрячих и слабовидящих людей. Вибрация предупреждает о препятствиях, голос подсказывает путь.',
     open: 'Открыть в 3D', learn: 'Как работает', concept: 'Концепт серийной модели', grip: 'Вибрация', module: 'Модуль управления',
@@ -66,7 +66,7 @@ export const content = {
     mail: 'Написать команде', flyer: 'Флаер (EN)', deck: 'Презентация (RU)', loading: 'Открываем 3D-модель', back: 'Назад к Argus', fail: 'Не удалось открыть модель. Обновите страницу или откройте офлайн-версию.',
   },
   ky: {
-    listen: 'Сайтты угуу', language: 'Сайттын тили', results: 'Сынактардын жыйынтыгы',
+    listen: 'Сайтты угуу', productName: 'Акылдуу таяк', twinTitle: 'Санарип эгиз', results: 'Сынактардын жыйынтыгы',
     nav: ['Кантип иштейт', 'Долбоор', 'Команда'], menu: 'Меню', contact: 'Байланыш', skip: 'Мазмунга өтүү',
     intro: 'Азиз жана начар көргөн адамдар үчүн акылдуу таяк. Таяк дирилдеп тоскоолдукту билдирет, телефон үн менен багыт берет.',
     open: '3D көрүү', learn: 'Кантип иштейт', concept: 'Сериялык үлгүнүн концепти', grip: 'Дирилдеген кармагыч', module: 'Башкаруу модулу',
@@ -78,7 +78,7 @@ export const content = {
     software: 'Эки чоң баскыч TalkBack менен иштейт. Биринчиси OpenRouteService аркылуу үн менен багыт берет. Экинчиси буюмдарды таанууга жардам берет. Android бир нече кадрды салыштырып, түзмөктүн өзүндө 23 түрдөгү объектти тааныйт.',
     range: 'Тоскоолдукка чейинки аралык', unit: 'см', motor: 'Дирилдөө', audio: 'Үн', on: 'Бар', off: 'Жок', warn: 'Тоскоолдук', route: 'Багыт',
     note: 'Аралык 60 смден азайганда эскертүү багыт тууралуу билдирүүнү токтотот. Камеранын сүрөттөмөсү эң акырында угулат. 55 смде телефон эскертет, таяк али дирилдей элек.',
-    demo: 'Сыноо', motion: 'Анимация', play: 'Демону көрүү', stop: 'Токтотуу', more: 'Digital Twin ачуу', demoText: 'Прототипти же сериялык үлгүнү айландырыңыз. Тетиктерин ажыратып, ичин карап, сенсорлорду сынаңыз.',
+    demo: 'Сыноо', motion: 'Анимация', play: 'Демону көрүү', stop: 'Токтотуу', more: 'Санарип эгизди ачуу', demoText: 'Прототипти же сериялык үлгүнү айландырыңыз. Тетиктерин ажыратып, ичин карап, сенсорлорду сынаңыз.',
     why: 'Argus эмне үчүн керек', impact: 'Тетиктерин алмаштырууга болгон ак таяк.',
     problem: 'Таяктын учу бутакка же ачык турган эшикке тийбей калышы мүмкүн. Үй-бүлө мүчөлөрү жакынын коштоп жүрүүгө күнүнө үч саатка чейин убакыт коротушу мүмкүн. Argus ак таякты толуктайт. Төмөнкү сенсор бардык бийиктикти камтыбайт жана өз алдынча багыт табуу көндүмдөрүн алмаштырбайт.',
     repair: 'Жеңил түтүктү, 3D-принтерден чыккан телефон кармагычты жана электрониканы өз-өзүнчө алмаштырса болот. Татаал эсептөөлөрдү телефон аткарат.',

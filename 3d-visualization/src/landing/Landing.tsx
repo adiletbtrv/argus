@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUpRight, Box, ChevronDown, Globe2, Mail, Menu, Plus, Send, Trophy, X } from 'lucide-react';
-import { languages, type Language } from '../language';
+import { ArrowDown, ArrowUpRight, Box, Mail, Menu, Plus, Send, Trophy, X } from 'lucide-react';
+import type { LanguageControls } from '../language';
+import { LanguagePicker } from '../LanguagePicker';
 import { DistanceDemo } from './DistanceDemo';
 import { content, type Copy } from './content';
 import { dates, email, people } from './chapters';
@@ -13,7 +14,7 @@ import './landing.css';
 const portraits = import.meta.glob('./{adilet,alibek,aziret,iskak,zhanel}.webp', { eager: true, import: 'default' });
 const sections = ['how', 'impact', 'team'];
 
-function Header({ lang, t }: { lang: Language; t: Copy }) {
+function Header({ t, ...locale }: LanguageControls & { t: Copy }) {
   const [menu, setMenu] = useState(false);
   return <header className="wrap mast">
     <a href="#home" className="wordmark"><img width="48" height="48" alt="" src={logo} />ARGUS</a>
@@ -22,13 +23,7 @@ function Header({ lang, t }: { lang: Language; t: Copy }) {
       <a href="#contact" className="mobile-contact">{t.contact}</a>
     </nav>
     <div className="tools">
-      <label className="locale"><Globe2 size={18}/>{lang.toUpperCase()}<ChevronDown size={14}/>
-        <select aria-label={t.language} value={lang} onChange={e => {
-          const url = new URL(location.href);
-          url.searchParams.set('lang', e.target.value);
-          location.assign(url.href);
-        }}>{Object.entries(languages).map(([code,name]) => <option value={code} lang={code} key={code}>{name}</option>)}</select>
-      </label>
+      <LanguagePicker {...locale}/>
       <a className="cta dark" href="#contact">{t.contact}<ArrowUpRight size={18}/></a>
       <button className="hamburger" aria-label={t.menu} aria-expanded={menu} aria-controls="site-links" onClick={() => setMenu(!menu)}>{menu ? <X/> : <Menu/>}</button>
     </div>
@@ -78,7 +73,7 @@ function Impact({ t }: { t: Copy }) {
   </div></section>;
 }
 
-export function Landing({ lang, open }: { lang: Language; open: (distance?: number) => void }) {
+export function Landing({ language: lang, onLanguageChange, open }: LanguageControls & { open: (distance?: number) => void }) {
   const t = content[lang];
   const page = useRef<HTMLDivElement>(null);
   const [distance, setDistance] = useState(45);
@@ -109,9 +104,9 @@ export function Landing({ lang, open }: { lang: Language; open: (distance?: numb
   return <div ref={page} className="landing" id="home" data-motion={motion}>
     <a className="skip" href="#main">{t.skip}</a>
     <a className="skip" href="#listen">{t.listen}</a>
-    <Header lang={lang} t={t}/>
+    <Header language={lang} onLanguageChange={onLanguageChange} t={t}/>
     <div className="wrap reading-tools">
-      <Reader lang={lang}/>
+      <Reader key={lang} lang={lang}/>
       <button className="motion-control" role="switch" aria-checked={motion} onClick={() => setMotion(!motion)}>
         {t.motion}<span/>
       </button>
@@ -119,7 +114,7 @@ export function Landing({ lang, open }: { lang: Language; open: (distance?: numb
     <main id="main" tabIndex={-1}>
       <section className="wrap hero">
         <div className="pitch">
-          <h1 lang="en">Argus <span>Smart Cane</span></h1>
+          <h1>Argus <span>{t.productName}</span></h1>
           <p>{t.intro}</p>
           <div className="actions">
             <button className="cta" onClick={() => open()}><Box size={22}/>{t.open}</button>
@@ -138,7 +133,7 @@ export function Landing({ lang, open }: { lang: Language; open: (distance?: numb
             <div><h3>{t.touch}</h3><p>{t.hardware}</p></div>
             <div><h3>{t.voice}</h3><p>{t.software}</p></div>
           </div>
-          <div className="explore"><div><h3>Digital Twin</h3><p>{t.demoText}</p></div><button className="cta" onClick={() => open(distance)}><Box/>{t.more}</button></div>
+          <div className="explore"><div><h3>{t.twinTitle}</h3><p>{t.demoText}</p></div><button className="cta" onClick={() => open(distance)}><Box/>{t.more}</button></div>
         </div>
       </section>
       <Impact t={t}/>
