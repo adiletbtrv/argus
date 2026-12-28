@@ -1,247 +1,48 @@
-<img src="3d-visualization/public/argus.png" width="72" alt="">
+# Argus Smart Cane
 
-# Argus: Smart Cane System
+Argus is a smart cane prototype built by a student team in Bishkek. The cane detects obstacles and can signal with vibration. Its Android companion gives spoken walking directions and describes the camera view on request.
 
-[Показ 15 декабря - сборка, роли и проверки](docs/demo-15-dec.md) | [Digital Twin](3d-visualization/README.md) | [Android](android/README.md)
+[Try the Digital Twin](https://argus-smart-cane.vercel.app/) · [Android setup](android/README.md) · [Engineering docs](docs/README.md) · [Contributing](CONTRIBUTING.md)
 
-**Статус 14.12.2026.** Две перфплаты 40 × 60 мм пока без пайки. Кабель сонара готов, проверка в сборе впереди. Параметры ниже описывают проект. Для стенда используем USB Nano с отключенными Shield и мотором до отдельной проверки питания.
+The browser demo runs without hardware. Use the distance slider to compare the cane's vibration with the phone's warning. The site and the simulator support English, Kyrgyz and Russian. The site has a recorded guide in each language, and the simulator has a text view for keyboard and screen-reader users.
 
-> Умная трость для незрячих и слабовидящих людей с прямой индикацией поворотов на D2/D3, локальным DC-виброоткликом на препятствия, односторонней Bluetooth-телеметрией и голосовым навигатором Eyes-Free на Android.
+## How it works
 
-[![Arduino](https://img.shields.io/badge/Arduino-Nano-00979D?style=flat&logo=arduino&logoColor=white)](https://www.arduino.cc/)
-[![C++](https://img.shields.io/badge/C++-17-00599C?style=flat&logo=c%2B%2B&logoColor=white)](https://isocpp.org/)
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-7F52FF?style=flat&logo=kotlin&logoColor=white)](https://kotlinlang.org/)
-[![Android](https://img.shields.io/badge/Android-API%2026%2B-3DDC84?style=flat&logo=android&logoColor=white)](https://developer.android.com/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg?style=flat)](LICENSE)
+| Part | What it does |
+| --- | --- |
+| [Arduino firmware](firmware/argus_cane/argus_cane.ino) | Reads the MPU6050 and ultrasonic sensor, drives two turn LEDs and pulses the vibration motor at 1-50 cm. |
+| [Android app](android/) | Receives Bluetooth telemetry. A distance of 1-59 cm takes priority over spoken directions and on-demand camera descriptions. The indoor demo and virtual cane work without Bluetooth hardware. |
+| [Digital Twin](3d-visualization/) | Shows the built prototype and a production concept. Simulates obstacle detection, tilt and signals independently of the physical cane. |
+| [Hardware experiments](hardware/) | Retains Tinkercad and Wokwi iterations for individual circuits and earlier integrated designs. |
 
----
+Telemetry is one way, from cane to phone, over Bluetooth Classic SPP. A packet looks like `DIST:45,DIR:CENTER\n`. A distance of `-1` means the sonar received no usable echo. See the [pin map](docs/pinout.md), [behavior table](docs/truth_table.md) and [architecture decisions](docs/adr.md) for the complete contract.
 
-[Как это устроено](#как-это-устроено) • [Текущий статус](#текущий-статус) • [Архитектура](#архитектура) • [Архитектурные решения](#архитектурные-решения-adr) • [Прототипы в симуляторах](#прототипы-в-симуляторах-tinkercad-и-wokwi) • [Связь по Bluetooth](#связь-по-bluetooth) • [Список деталей](#список-деталей) • [Структура репозитория](#структура-репозитория) • [Сборка и прошивка](#сборка-и-прошивка) • [Инструкция для жюри](#инструкция-быстрого-запуска-для-жюри-демонстрация) • [Проверки и CI](#сводная-таблица-проверок-и-ci) • [Лицензия](#лицензия)
+## Run it locally
 
----
+**Web** requires Node.js 22. Run the following from the repository root.
 
-## Как это устроено
-
-1. **Автономность трости от телефона.**  
-   Все базовые функции безопасности выполняются непосредственно на плате Arduino Nano: опрос гироскопа, переключение поворотников, замер дистанции сонаром и управление вибромотором в ручке. Если смартфон разрядится или потеряет связь, прошивка продолжает опрос датчиков при независимом питании. Голосовые функции требуют телефона.
-2. **Фильтрация шагов (гистерезис + удержание).**  
-   При ходьбе пользователь раскачивает трость из стороны в сторону. Программный фильтр в модуле `direction_logic` отсекает взмахи шага: вход в поворот требует наклона `>= 25°` дольше `250 мс`, а возврат в центр происходит только при угле `< 17°` (гистерезис `8°`).
-3. **Прямое управление светодиодами поворотников (`D2` / `D3`).**  
-   Указатели поворота подключены напрямую к выводам Arduino Nano **`D2`** (левый) и **`D3`** (правый) через токоограничивающие резисторы `470 Ом` на `GND` (`Active HIGH`, ток `~6.2 мА`, пин `D4` свободен). Программная взаимоблокировка в `DirectionClassifier` и `applyDirectionOutputs()` гарантирует, что в любой момент горит не более одного сигнала (`HIGH/HIGH` невозможен).
-4. **Локальная вибрация на ручке и исходящая телеметрия.**  
-   Ультразвуковой датчик `RCWL-9610A` (`HC-SR04`) с таймаутом `pulseIn` `12000 мкс` (около `2 м`; `-1` при отсутствии эха или импульсе короче 58 мкс) измеряет дистанцию впереди. При препятствии `<= 50 см` контроллер запускает **2-пиновый DC-вибромотор** на пине `D9` через NPN-ключ **`SS8050`** (`1 кОм` в базу) и защитный диод **`1N4007`** с неблокирующей динамической пульсацией на `millis()`. Реализованы стартовая автокалибровка `MPU6050` (20 отсчетов), таймаут шины I2C `Wire.setWireTimeout(3000, true)` и симметричный гистерезис детектора зарядки `A1` (`3` замера по `20 мс` от платы `18650 Battery Shield V3`). Каждые `180 мс` трость отправляет по Bluetooth строку телеметрии.
-5. **Голосовой навигатор Eyes-Free на Android (адаптация WeWALK Smart Cane 2).**  
-   Смартфон объединяет телеметрию трости с трехуровневым аудиороутером `AudioPriorityRouter` (`P1_CRITICAL`: сонар `< 60 см` -> `QUEUE_FLUSH` `"Стоп, препятствие X см"`, кулдаун `1500 мс` через `HapticCooldownGate`; `P2_NAVIGATION`: пешие маршруты OpenRouteService с фокусом Бишкек `42.8746, 74.5698` и переключением шагов по `Haversine < 15 м`, плюс вручную запускаемый учебный маршрут `IndoorDemoController`; `P3_ON_DEMAND`: однокадровое локальное компьютерное зрение `"Что передо мной?"` через `OnDemandVisionCapture` / `DescribeSceneUseCase` на 23 классах COCO + ML Kit, никогда не перебивает P1/P2). Для эмулятора AVD встроена виртуальная трость `MockCaneSource` (`5..200 см` + `LEFT`/`CENTER`/`RIGHT`).
-
----
-
-## Текущий статус
-
-- **Железо и симуляции:**
-  - Спецификация подключения ([`docs/pinout.md`](docs/pinout.md)), таблица состояний [`docs/truth_table.md`](docs/truth_table.md) и BOM описывают проектную схему: прямое управление LED от `D2`/`D3` через `470 Ом` (`D4` свободен), 2-пиновый DC-вибромотор на `D9` через `SS8050` (`1 кОм`) + `1N4007`, питание от `18650 Battery Shield V3`.
-  - Базовые узлы `P0000-P0003` смоделированы в Tinkercad, стенды `P0004-P0007` проверены в Wokwi.
-- **Прошивка (Firmware):**
-  - Модуль фильтрации наклонов [`direction_logic.cpp`](firmware/argus_cane/direction_logic.cpp) покрыт модульными C++17 тестами (`5/5 PASS`).
-  - Боевой скетч [`firmware/argus_cane/argus_cane.ino`](firmware/argus_cane/argus_cane.ino) работает полностью без `delay()` в `loop()`, реализует программную взаимоблокировку `applyDirectionOutputs()`, защиту I2C, возврат `-1` при импульсе короче 58 мкс и симметричную фильтрацию пина зарядки `A1`.
-- **Мобильное приложение (Android):**
-  - Чистая архитектура на Kotlin / Jetpack Compose с экраном `EyesFreeScreen` (верхние ~10-12% телеметрия для проектора, `"Маршрут голосом"` `ru-RU`, `"Что передо мной?"`, TalkBack, `FLAG_KEEP_SCREEN_ON`), `AudioPriorityRouter`, OpenRouteService `RouteEngine`, `IndoorDemoController`, `MockCaneSource`, однокадровым `OnDemandVisionCapture` + `DescribeSceneUseCase` и локальным конвейером зрения LiteRT / ML Kit (`23` класса COCO, фильтры теней/одежды, `TemporalObjectTracker`).
-  - Локально прошли **203 JVM-теста в 30 наборах**. Еще 15 инструментальных тестов скомпилированы, на телефоне пока не запускали. Подробности в [`android/README.md`](android/README.md).
-- **Инфраструктура качества (CI и стандарты):**
-  - На каждом Pull Request автоматически выполняются 3 независимые джобы GitHub Actions (Android `203` JVM-теста + `androidTest` + сборка APK, `5` C++17 тестов с `-Werror`, `16` Python-тестов + аудит стандартов и контрактов) и авторазметка метаданных PR.
-
----
-
-## Архитектура
-
-Система состоит из автономной аппаратной части на трости и мобильного голосового навигатора Eyes-Free:
-
-```text
-┌───────────────────────────────────────────────────────────────────────────┐
-│                   МОБИЛЬНЫЙ КОНТУР (Android Eyes-Free)                    │
-│  EyesFreeScreen + AudioPriorityRouter (P1/P2/P3) + ORS RouteEngine        │
-│  + IndoorDemoController + MockCaneSource + 1-кадровый Vision (COCO/MLKit) │
-└────────────────────────────────────▲──────────────────────────────────────┘
-                                     │ Bluetooth (SPP) -> ТОЛЬКО ИСХОДЯЩИЙ ПОТОК
-                                     │ Telemetry: "DIST:<см>,DIR:<DIR>\n"
-┌────────────────────────────────────┴──────────────────────────────────────┐
-│                         АППАРАТНАЯ ЧАСТЬ ТРОСТИ                           │
-│                                                                           │
-│  [1. ПОДСИСТЕМА НАПРАВЛЕНИЯ]                                              │
-│  MPU6050 (IMU) ──I2C──► Arduino Nano ──D2/D3 [470 Ом]──► LED LEFT / RIGHT │
-│                                                                           │
-│  [2. ПОДСИСТЕМА ДИСТАНЦИИ И ТАКТИЛЬНОГО ОТКЛИКА]                          │
-│  RCWL-9610A ──D5/D6──► Arduino Nano ──D9 [1к]──► SS8050 + 1N4007 ──► DC   │
-│                                                                           │
-│  [3. ПОДСИСТЕМА ТЕЛЕМЕТРИИ]                                               │
-│  Arduino Nano (D11 TX) ──[2k2/4k4]──► HC-05 (BT RXD)                        │
-│                                                                           │
-│  [ПИТАНИЕ]: 18650 Li-Ion (3.7V) ──► 18650 Battery Shield V3 ──► +5V       │
-└───────────────────────────────────────────────────────────────────────────┘
+```sh
+cd 3d-visualization
+npm ci
+npm run dev
 ```
 
-1. **Определение направления:** датчик `MPU6050` считывает крен трости, `DirectionClassifier` отфильтровывает качание шага (`25°/17°`, `250 мс`), а `applyDirectionOutputs()` включает `D2` (`LED LEFT`) или `D3` (`LED RIGHT`) напрямую через резисторы `470 Ом`.
-2. **Дистанция и виброотклик:** ультразвуковой датчик `RCWL-9610A` сканирует путь впереди (таймаут `12000 мкс`). При препятствии `<= 50 см` ШИМ на `D9` управляет 2-пиновым DC-вибромотором через NPN-ключ `SS8050` + защитный диод `1N4007`.
-3. **Исходящая телеметрия и Eyes-Free навигация:** каждые `180 мс` Arduino отправляет пакет `DIST:<см>,DIR:<CENTER|LEFT|RIGHT>\n` в `HC-05` (`D11`), а смартфон маршрутизирует критический сонар (`< 60 см`, `P1_CRITICAL`) поверх голосовых подсказок маршрута (`P2_NAVIGATION`) и разового описания сцены (`P3_ON_DEMAND`).
+**Android** requires JDK 17 and the Android SDK. Open `android/` in Android Studio and run the debug app. Start with the virtual cane and indoor route. Live Bluetooth and location checks need a compatible device. [Android build and test guide](android/README.md)
 
----
+**Firmware** lives in `firmware/argus_cane/`. The [wiring reference](docs/pinout.md) describes the design. Keep the assembled prototype unpowered until the power circuit has been inspected following a bench smoke incident. The [bench checklist](docs/test-checklist.md) records what still needs to be verified.
 
-## Архитектурные решения (ADR)
+## Project status
 
-Полное инженерное описание контекста, выбранных решений, компромиссов и способов верификации приведено в документе [**`docs/adr.md`**](docs/adr.md):
+The team brought an assembled cane to AIU Innovation Week. The hardware is still a prototype and supervised field validation is pending.
 
-| Код | Ключевое решение | Краткая суть |
-|:---|:---|:---|
-| [**ADR-001**](docs/adr.md#adr-001-строго-односторонний-bluetooth-classic-spp) | Односторонний Bluetooth SPP (`трость -> телефон`) | `btSerial.stopListening()`, `0` записей в BT-сокет на Android, полная автономность трости и защита `pulseIn()` от прерываний RX |
-| [**ADR-002**](docs/adr.md#adr-002-прямое-управление-led-поворотников-от-d2-и-d3-с-резисторами-470-ом) | Прямое управление LED от `D2`/`D3` + резисторы `470 Ом` | Активный высокий уровень `Active HIGH`, ток `~6.2 мА`, программная взаимоблокировка в `applyDirectionOutputs()` и `DirectionClassifier`, свободный пин `D4` |
-| [**ADR-003**](docs/adr.md#adr-003-гистерезисный-фильтр-наклона-с-удержанием-250-мс) | Гистерезис `25°/17°` и удержание `250 мс` | Подавление маятникового качания при шаге в чистом C++ модуле `direction_logic` (`5/5` тестов) |
-| [**ADR-004**](docs/adr.md#adr-004-двухконтурное-компьютерное-зрение-и-приоритизация-угроз) | Двухконтурное зрение и приоритизация угроз | 23 класса COCO (`ObstacleCatalog`), фильтры теней/одежды, `TemporalObjectTracker`, `HazardClassifier`, 1-кадровый `OnDemandVisionCapture` + `DescribeSceneUseCase` |
-| [**ADR-005**](docs/adr.md#adr-005-неблокирующая-прошивка-на-millis-автокалибровка-imu-и-защита-периферии) | Кооперативный цикл на `millis()` и защита периферии | `0` `delay()` в `loop()`, таймаут сонара `12000 мкс`, `Wire.setWireTimeout`, автокалибровка IMU, ключ `SS8050 + 1N4007` на `D9` и гистерезис `A1` |
-| [**ADR-006**](docs/adr.md#adr-006-голосовой-интерфейс-eyes-free-audiopriorityrouter-и-маршрутизация-openrouteservice) | Интерфейс Eyes-Free, `AudioPriorityRouter` и OpenRouteService | Жесткий приоритет `P1 > P2 > P3`, пешие маршруты ORS по Бишкеку (`Haversine < 15 м`), офлайн-демо `IndoorDemoController` и `MockCaneSource` для AVD |
+- 3rd at the Inclusive Hackathon, with 70+ participants.
+- Final 15 at the Physical AI Hackathon, from 159 applications.
+- 1st at AIU Innovation Week, among about 20 student projects.
 
----
+## Checks and team
 
-## Прототипы в симуляторах (Tinkercad и Wokwi)
+GitHub Actions builds the debug APK, runs Android JVM and C++ tests, and checks repository standards and telemetry. The web workflow runs type checks and tests, then builds the site and offline demo. The [verification index](docs/README.md#verification) keeps historical evidence and explains what each check covers.
 
-Перед интеграцией в финальную схему каждый узел отрабатывался на изолированных моделях:
+Argus is built by Adilet Batyrov, Zhanel Usonkulova, Iskak Arabaev, Alibek Bolotbekov and Aziret Mondoshev. Follow the work on the [project board](https://github.com/users/adiletbtrv/projects/1) or see the [repository contributors](https://github.com/adiletbtrv/argus/graphs/contributors).
 
-| Прототип | Платформа | Что проверяли | Схема | Описание и код |
-|:---|:---|:---|:---:|:---|
-| **P0000** | Tinkercad | Кнопка + светодиод (проверка базового цифрового ввода-вывода) | [Схема](hardware/tinkercad/P0000/P0000.png) | [P0000 README](hardware/tinkercad/P0000/README.md) |
-| **P0001** | Tinkercad | Сонар HC-SR04 + светодиод (замер расстояния и порог срабатывания 20 см) | [Схема](hardware/tinkercad/P0001/P0001.png) | [P0001 README](hardware/tinkercad/P0001/README.md) |
-| **P0002** | Tinkercad | Сонар + NPN-транзистор + вибромотор (силовой ключ тактильной индикации) | [Схема](hardware/tinkercad/P0002/P0002.png) | [P0002 README](hardware/tinkercad/P0002/README.md) |
-| **P0003** | Tinkercad | Сонар + вибромотор + тумблер (управление питанием и разрыв цепи) | [Схема](hardware/tinkercad/P0003/P0003.png) | [P0003 README](hardware/tinkercad/P0003/README.md) |
-| **P0004** | Wokwi | Дешифратор 74HC138 + светодиоды поворотников (архивный стенд Wokwi) | [Схема](hardware/wokwi/P0004/diagram.json) | [P0004 README](hardware/wokwi/P0004/README.md) |
-| **P0005** | Wokwi | Эмуляция угла крена (потенциометр) + алгоритм гистерезиса (25°/17°, 250 мс) | [Схема](hardware/wokwi/P0005/diagram.json) | [P0005 README](hardware/wokwi/P0005/README.md) |
-| **P0006** | Wokwi | Делитель 5В->3.3В (1k/2k) + Bluetooth HC-05 (односторонняя телеметрия) | [Схема](hardware/wokwi/P0006/diagram.json) | [P0006 README](hardware/wokwi/P0006/README.md) |
-| **P0007** | Wokwi | Комплексный интерактивный стенд (Nano + сонар + крен + 3x LED + Buzzer + logic) | [Схема](hardware/wokwi/P0007/P0007.png) | [P0007 README](hardware/wokwi/P0007/README.md) |
-
----
-
-## Связь по Bluetooth
-
-Канал Bluetooth спроектирован строго односторонним (**трость -> телефон**):
-
-- **Только исходящая телеметрия:** трость транслирует пакеты `DIST:<см>,DIR:<CENTER|LEFT|RIGHT>\n` и не принимает входящих команд.
-- **Аппаратно-программная изоляция RX:** вывод `TXD` модуля `HC-05` не подключен, а в `setup()` вызывается `btSerial.stopListening()`, отключающий прерывания приема.
-- **Автоматический контроль контракта:** скрипт [`scripts/check_repo_standards.py`](scripts/check_repo_standards.py) на каждом PR блокирует любые записи в Bluetooth-сокет в Android-коде (допуская запись тела HTTP POST только в `data/navigation/` без каких-либо ссылок на `bluetooth`) и проверяет сохранность `btSerial.stopListening();` в прошивке.
-
----
-
-## Список деталей
-
-| Компонент | Модель / Спецификация | Количество | Назначение в комплекте |
-|:---|:---|:---:|:---|
-| Микроконтроллер | Arduino Nano V3 (ATmega328P, 5V, 16 МГц) | 1 шт. | Основной контроллер трости |
-| Датчик положения | MPU6050 (модуль GY-521) | 2 шт. | Акселерометр и гироскоп (I2C: A4/A5; 1 в трости + 1 резерв) |
-| Ультразвуковой датчик | RCWL-9610A (совместим с HC-SR04) | 3 шт. | Замер дистанции (D5 Trig, D6 Echo; 1 основной + 2 резерв/стенд) |
-| Bluetooth-модуль | HC-05 (SPP UART) | 1 шт. | Односторонняя передача телеметрии на смартфон |
-| Аккумулятор | 18650 Li-Ion (3.7V) | 1 шт. | Автономный источник питания |
-| Плата питания | 18650 Battery Shield V3 (выходы 5V и 3.3V, защита от переразряда/КЗ) | 1 шт. | Зарядка аккумулятора и стабилизация шины +5V |
-| Вибромотор | 2-пиновый DC-вибромотор | 2 шт. | Основной тактильный отклик в ручке (D9 PWM; 1 основной + 1 резерв) |
-| Силовой ключ вибромотора | Транзистор NPN `SS8050` + защитный диод `1N4007` | комплект | Управление 2-пиновым DC-вибромотором от `D9` (`1 кОм` в базу, диод параллельно мотору) |
-| Резисторы | `470 Ом`, `1 кОм`, `2,2 кОм` (0.25 Вт) | комплект | Токоограничение прямых LED на `D2`/`D3` (`470 Ом`), делитель RX HC-05 (`2,2 кОм / 4,4 кОм`), база `SS8050` (`1 кОм`) |
-| Светодиоды | Индикаторные LED 5 мм | комплект | Указатели поворота (левый на `D2`, правый на `D3`) и стендовая индикация |
-| Монтаж и пайка | Двухсторонние макетные платы `5x7 см`, припой `ПОС-61` | комплект | Сборка и распайка узлов в корпусе трости |
-| Коммутация | Тумблер питания и тактовые кнопки | комплект | Разрыв цепи питания и стендовая проверка |
-
----
-
-## Структура репозитория
-
-```text
-argus/
-├── .github/
-│   ├── ISSUE_TEMPLATE/
-│   │   ├── bug_report.md                 # Шаблон баг-репортов
-│   │   └── feature_request.md            # Шаблон предложений по развитию
-│   ├── workflows/
-│   │   ├── android-ci.yml                # CI: Android, C++ тесты прошивки и стандарты репозитория
-│   │   └── pr-metadata.yml               # Автоназначение меток, автора и вехи PR
-│   ├── CODEOWNERS                        # Правила владельцев кода и автозапроса ревью
-│   ├── labeler.yml                       # Карта путей для actions/labeler@v5
-│   └── PULL_REQUEST_TEMPLATE.md          # Шаблон описания Pull Request
-├── android/                              # Мобильное приложение Eyes-Free (Kotlin, Compose, ORS, CameraX)
-│   ├── app/                              # Исходный код (data, domain, ui), 203 теста и модель TFLite
-│   ├── gradle/                           # Version catalog и конфигурация Gradle Wrapper
-│   └── README.md                         # Подробная документация Android-приложения
-├── docs/
-│   ├── adr.md                            # Архитектурные решения проекта (ADR-001..ADR-006)
-│   ├── pinout.md                         # Спецификация распиновки (D2/D3 LED, SS8050 + 1N4007, HC-05)
-│   ├── truth_table.md                    # Таблица состояний прямых выходов индикации D2 / D3
-│   └── upgrade-plan-pre-midterm.md       # План инженерной модернизации контуров
-├── firmware/
-│   ├── argus_cane/
-│   │   ├── argus_cane.ino                # Основной скетч Arduino Nano
-│   │   └── direction_logic.*             # Классификатор наклона (C++)
-│   └── direction_logic/                  # 5 модульных тестов C++17
-├── hardware/
-│   ├── tinkercad/                        # Схемы и документация базовых прототипов P0000-P0003
-│   └── wokwi/                            # Интерактивные стенды Wokwi P0004-P0007 и промпты сборки
-├── scripts/
-│   ├── check_repo_standards.py           # Контроль UTF-8, типографики, Bluetooth и Clean Architecture
-│   └── test_check_repo_standards.py      # Модульные тесты скрипта стандартов (unittest, 16/16)
-├── LICENSE                               # Лицензия MIT
-└── README.md                             # Общее описание проекта и инструкция демонстрации
-```
-
----
-
-## Сборка и прошивка
-
-### Библиотеки Arduino
-- `Wire` и `SoftwareSerial` (входят в стандартный пакет Arduino AVR Boards);
-- `MPU6050_light` (устанавливается через Library Manager в Arduino IDE).
-
-### Загрузка скетча на трость
-1. Соберите электрические соединения согласно [`docs/pinout.md`](docs/pinout.md) (на стенде A1 в режиме INPUT соединяем с GND съемной перемычкой, SENSE изолируем, мотор и Shield отключаем).
-2. Подключите Arduino Nano к компьютеру по USB (аппаратный UART `D0/D1` свободен, отключать `HC-05` от `D11` не требуется).
-3. Откройте [`firmware/argus_cane/argus_cane.ino`](firmware/argus_cane/argus_cane.ino), сверяем маркировку микроконтроллера. Для ATmega328P выбираем Arduino Nano с подходящим загрузчиком. Для LGT8F328P выбираем соответствующее ядро и плату. Загружаем только после сверки.
-4. При каждом включении питания удерживайте трость вертикально и неподвижно `2-3 с` для завершения стартовой автокалибровки нуля `MPU6050`.
-
----
-
-## Инструкция быстрого запуска для жюри (демонстрация)
-
-На образце от 13 декабря - белая облегченная труба, черная ABS-рукоять, отдельный бокс электроники с внутренней металлической скобой на двух болтах и нижний бокс сонара на угловом кронштейне. Питание от Battery Shield V3 через 5V/GND предусмотрено проектом. Для демонстрации используем USB Nano. Клипса телефона отложена. [Чек-лист сборки и репетиции](docs/test-checklist.md) и [Digital Twin](3d-visualization/README.md).
-
-Комплекс поддерживает два независимых сценария демонстрации на защите.
-
-### Сценарий А - Eyes-Free Demo Mode (смартфон или AVD без аппаратной трости)
-1. Для живого поиска нужны ключ ORS_API_KEY, сеть и доступ приложения к геопозиции. Для офлайн-показа выберите локальный демо-маршрут.
-2. Установите `app-debug.apk` (из артефакта `app-debug` GitHub Actions или локальной сборки `cd android && ./gradlew assembleDebug`) на смартфон Android 8.0+ или в AVD.
-3. Откройте приложение **Argus**: откроется высококонтрастный экран `EyesFreeScreen` с верхней полосой телеметрии (~10-12% для проектора) и удержанием `FLAG_KEEP_SCREEN_ON`.
-4. **Проверка навигации и фолбэка:**
-   - Нажмите **`"Маршрут голосом"`** (`ru-RU`) и назовите точку в Бишкеке (например, `"ЦУМ"`), либо введите адрес в резервном диалоге. Приложение строит маршрут от геопозиции телефона. При ошибке поиска или геопозиции оно сообщает о проблеме. Демо-маршрут запускается своей кнопкой.
-   - Либо нажмите **`"Демо-маршрут"`** (повторные нажатия продвигают шаги маршрута по площади Ала-Тоо без GPS).
-5. **Проверка приоритета `P1_CRITICAL` через `MockCaneSource`:**
-   - Включите виртуальную трость в `MockCaneDebugPanel` и сдвиньте ползунок дистанции ниже `60 см` (например, `42 см`): `AudioPriorityRouter` мгновенно прервет любую фразу `P2`/`P3` через `QUEUE_FLUSH` сообщением `"Стоп, препятствие 42 см"` и подаст виброимпульс (`1500 мс` кулдаун).
-6. **Проверка 1-кадрового зрения:** нажмите **`"Что передо мной?"`** - `OnDemandVisionCapture` снимет 1 кадр, мгновенно освободит камеру и озвучит краткую русскую сводку в `P3_ON_DEMAND` (не перебивая P1/P2).
-
-### Сценарий Б - Полный стенд (трость Argus + смартфон)
-1. Отключаем Shield и мотор. Подключаем питание по USB Nano. Держим трость неподвижно до завершения калибровки MPU6050.
-2. В системных настройках Bluetooth смартфона выполните сопряжение с `HC-05` (PIN `1234` или `0000`), затем откройте приложение **Argus**: верхняя телеметрия покажет активную связь Bluetooth.
-3. **Проверка поворотников (`D2` / `D3`):** наклоните трость влево или вправо на угол `>= 25°` и удерживайте дольше `250 мс` - напрямую от `D2` или `D3` (через `470 Ом`) загорится соответствующий светодиод, а на экране отобразится `"ВЛЕВО"` / `"ВПРАВО"` (возврат в `"ПРЯМО"` при угле `< 17°`).
-4. **Проверка сонара и приоритета `P1`:**
-   - при тайм-ауте ожидаем `DIST:-1` (нет эха, путь не подтвержден);
-   - в отдельной сборке с проверенным питанием при расстоянии от 1 до 50 см включительно 2-пиновый DC-вибромотор в ручке (через `SS8050` + `1N4007`) запускает динамическую пульсацию;
-   - при дистанции `1-59 см` смартфон прерывает текущую речь (`P1_CRITICAL`: `"Стоп, препятствие X см"`) и подает двойной вибросигнал.
-5. **Зарядка** на стенде не проверяется. A1 изолирован от Shield. Не подключайте два источника питания.
-
----
-
-## Сводная таблица проверок и CI
-
-Все проверки запускаются автоматически в GitHub Actions ([`.github/workflows/android-ci.yml`](.github/workflows/android-ci.yml) и [`.github/workflows/pr-metadata.yml`](.github/workflows/pr-metadata.yml)) и воспроизводятся локально:
-
-| Контур проверки | CI Job / Механизм | Объем и критерий прохождения | Команда локального запуска |
-|:---|:---|:---|:---|
-| **Android Unit + androidTest + APK** | `build-and-test` | **203/203** JVM-тестов (30 наборов), компиляция `androidTest`, сборка `app-debug.apk` | `cd android && ./gradlew testDebugUnitTest compileDebugAndroidTestKotlin assembleDebug` |
-| **Firmware C++ Direction Logic** | `firmware-tests` | **5/5** модульных C++17 тестов без единого предупреждения (`-Wall -Wextra -Werror`) | `g++ -std=c++17 -Wall -Wextra -Werror firmware/direction_logic/test_direction_logic.cpp firmware/argus_cane/direction_logic.cpp -o test_runner && ./test_runner` |
-| **Стандарты и контракты репозитория** | `repo-standards` | **16/16** `unittest` + аудит всех файлов: UTF-8, типографика, односторонний Bluetooth, чистота `domain/` | `python3 -m unittest discover -s scripts -p "test_*.py" -v && python3 scripts/check_repo_standards.py` |
-| **Метаданные и ревью Pull Request** | `pr-metadata` + `CODEOWNERS` | Авторазметка лейблов (`app`, `firmware`, `hardware`, `docs`), автора, вехи `"Финал"` и ревьюеров по путям | Срабатывает автоматически на событиях `pull_request` (`opened`, `synchronize`, `reopened`) |
-
----
-
-## Лицензия
-
-Проект распространяется под лицензией [MIT](LICENSE).
+The source code is available under the [MIT license](LICENSE).
