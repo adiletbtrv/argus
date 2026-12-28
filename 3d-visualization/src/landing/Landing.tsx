@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUpRight, Box, ChevronDown, Globe2, Mail, Menu, Plus, Se
 import { languages, type Language } from '../language';
 import { DistanceDemo } from './DistanceDemo';
 import { content, type Copy } from './content';
+import { dates, email, people } from './chapters';
 import { Reader } from './Reader';
 import logo from './mark.webp';
 import cane from './cane.webp';
@@ -10,16 +11,7 @@ import smallCane from './cane-small.webp';
 import './landing.css';
 
 const portraits = import.meta.glob('./{adilet,alibek,aziret,iskak,zhanel}.webp', { eager: true, import: 'default' });
-const people = [
-  ['adilet', 'Adilet Batyrov', 'Адилет Батыров'],
-  ['zhanel', 'Zhanel Usonkulova', 'Жанель Усонкулова'],
-  ['iskak', 'Iskak Arabaev', 'Искак Арабаев'],
-  ['alibek', 'Alibek Bolotbekov', 'Алибек Болотбеков'],
-  ['aziret', 'Aziret Mondoshev', 'Азирет Мондошев'],
-];
 const sections = ['how', 'impact', 'team'];
-const dates = ['11.2026', '01.12.2026', '02.12.2026', '06.12.2026', '17.12.2026', '2027', '2028-29'];
-const email = 'zhanelusonkulova@gmail.com';
 
 function Header({ lang, t }: { lang: Language; t: Copy }) {
   const [menu, setMenu] = useState(false);
@@ -31,7 +23,7 @@ function Header({ lang, t }: { lang: Language; t: Copy }) {
     </nav>
     <div className="tools">
       <label className="locale"><Globe2 size={18}/>{lang.toUpperCase()}<ChevronDown size={14}/>
-        <select aria-label={languages[lang]} value={lang} onChange={e => {
+        <select aria-label={t.language} value={lang} onChange={e => {
           const url = new URL(location.href);
           url.searchParams.set('lang', e.target.value);
           location.assign(url.href);
@@ -114,31 +106,20 @@ export function Landing({ lang, open }: { lang: Language; open: (distance?: numb
       targets.forEach(node => node.classList.remove('present'));
     };
   }, [motion]);
-  const chapters = [
-    ['Argus Smart Cane', t.intro, ...t.tip, ...t.awards.map(([rank,event,field]) => [event, '2026', rank, field].join(', '))],
-    [t.nav[0], t.touch, t.hardware, t.voice, t.software, t.demo, t.note, t.demoText],
-    [t.why, t.impact, t.problem, t.repair, t.estimate, '$69 - '+t.price, '15× - '+t.cheaper, '$22 - '+t.cost, '68% - '+t.margin,
-      t.basic+' - $15', 'Argus - $69', 'WeWALK - $1,070', 'OrCam - $3,500+'],
-    [t.details[0], t.reach, t.markets, t.forecast, '2027 - 170 / 110', '2028 - 450 / 300', '2029 - 800 / 550'],
-    [t.details[1], t.scale, t.compare],
-    [t.details[2], t.sales, t.economics],
-    [t.details[3], ...t.history.map((item,i) => dates[i]+'. '+item)],
-    [t.team, ...people.map(([,en,ru],i) => (lang === 'en' ? en : ru)+', '+t.roles[i])],
-    [t.contact, t.ask, t.partners, email, '+996 999 001 911', 'Telegram, @utoopiai', t.flyer, t.deck],
-  ];
   return <div ref={page} className="landing" id="home" data-motion={motion}>
     <a className="skip" href="#main">{t.skip}</a>
+    <a className="skip" href="#listen">{t.listen}</a>
     <Header lang={lang} t={t}/>
     <div className="wrap reading-tools">
-      <Reader lang={lang} chapters={chapters}/>
+      <Reader lang={lang}/>
       <button className="motion-control" role="switch" aria-checked={motion} onClick={() => setMotion(!motion)}>
         {t.motion}<span/>
       </button>
     </div>
-    <main id="main">
+    <main id="main" tabIndex={-1}>
       <section className="wrap hero">
         <div className="pitch">
-          <h1 lang="en">Argus<span>Smart Cane</span></h1>
+          <h1 lang="en">Argus <span>Smart Cane</span></h1>
           <p>{t.intro}</p>
           <div className="actions">
             <button className="cta" onClick={() => open()}><Box size={22}/>{t.open}</button>
@@ -147,9 +128,9 @@ export function Landing({ lang, open }: { lang: Language; open: (distance?: numb
         </div>
         <Product t={t}/>
       </section>
-      <div className="awards"><div className="wrap">
+      <section className="awards" aria-label={t.results}><div className="wrap">
         {t.awards.map(([rank, event, field]) => <div className="award" key={event}><Trophy aria-hidden="true"/><b>{rank}</b><div>{event}<small>{field} · 2026</small></div></div>)}
-      </div></div>
+      </div></section>
       <section id="how">
         <DistanceDemo t={t} cm={distance} set={setDistance}/>
         <div className="wrap how-copy">
