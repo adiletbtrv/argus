@@ -5,19 +5,17 @@ html.site.viewing { overflow:hidden }
 .viewer-status button { cursor:pointer; text-decoration:underline }
 .landing { --blue:#145da0; --ink:#0e3960; --line:#b8cddd; color:var(--ink); background:#faf9f4; overflow:clip; font-weight:500; font-size:1rem; line-height:1.6 }
 .landing :is(a,button,select,summary,input) { cursor:pointer; touch-action:manipulation }
-.landing :focus-visible, .locale:focus-within { outline:3px solid #cf6500; outline-offset:5px }
+.landing :focus-visible, .landing .argus-language:focus-within { outline:3px solid #cf6500; outline-offset:5px }
 .landing .skip { position:fixed; z-index:100; left:20px; top:-120px; background:white; padding:12px }
 .landing .skip:focus { top:16px }
 .landing .wrap { width:min(86.5%,1360px); margin:auto }
-.mast,.mast nav,.tools,.wordmark,.locale,.landing .cta,.actions,.actions a,.documents,.documents a,.award,.awards .wrap,.landing .explore,.landing dl div,.folds summary { display:flex; align-items:center }
+.mast,.mast nav,.tools,.wordmark,.landing .cta,.actions,.actions a,.documents,.documents a,.award,.awards .wrap,.landing .explore,.landing dl div,.folds summary { display:flex; align-items:center }
 .mast { height:clamp(84px,7.6vw,116px); justify-content:space-between; position:relative; z-index:8; font-weight:650; font-size:.94rem; border-bottom:1px solid #0e396022 }
 .wordmark { font-weight:800; font-size:clamp(1.45rem,2vw,2rem); letter-spacing:-.036em; gap:9px; line-height:1 }
 .wordmark img { width:1.65em; height:1.65em; object-fit:contain }
 .mast nav { gap:clamp(1.3rem,3vw,3.4rem) }
 .mast .mobile-contact,.mast .hamburger { display:none }
 .tools { gap:1.7rem }
-.locale { position:relative; gap:7px; min-height:44px; font-weight:700; font-size:.9rem }
-.locale select { position:absolute; inset:0; width:100%; height:100%; opacity:0 }
 .landing .cta { justify-content:center; gap:12px; background:var(--blue); color:#fff; padding:0 1.75rem; min-height:60px; font-weight:700; border-radius:99px; white-space:nowrap; transition:background .2s,transform .2s }
 .landing .dark { min-height:46px; padding:0 1.25rem; background:var(--ink) }
 .landing .cta:active { transform:scale(.975) }
@@ -166,7 +164,7 @@ html.site.viewing { overflow:hidden }
   .mast { height:68px }
   .tools { gap:.55rem }
   .wordmark { font-size:1.35rem; gap:5px }
-  .locale { font-size:.82rem; gap:4px }
+  .landing .argus-language { font-size:.82rem; gap:4px }
   .landing .hero { display:block; padding:clamp(32px,9vw,58px) 0 0 }
   .landing h1 { font-size:min(14.4vw,5.6rem) }
   .pitch { width:100% }

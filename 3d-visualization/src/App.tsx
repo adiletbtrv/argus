@@ -4,7 +4,8 @@ import { AccessibleExplorer } from './components/AccessibleExplorer';
 import { ControlDock } from './components/ControlDock';
 import { SpecPanel } from './components/SpecPanel';
 import { CANE_COMPONENTS, type ComponentId } from './data/components';
-import { getLanguage } from './language';
+import type { LanguageControls } from './language';
+import { LanguagePicker } from './LanguagePicker';
 import { twinCopy } from './components/twinCopy';
 import { useCaneSimulation } from './sim/useCaneSimulation';
 import { type ViewMode } from './sim/telemetry';
@@ -26,8 +27,7 @@ const CaneViewport = lazy(() => import('./scene/CaneViewport').then(
   ({ CaneViewport: Viewport }) => ({ default: Viewport }),
 ));
 
-export default function App({ onClose, initialDistance }: { onClose?: () => void; initialDistance?: number } = {}) {
-  const language = getLanguage();
+export default function App({ onClose, initialDistance, language, onLanguageChange }: LanguageControls & { onClose?: () => void; initialDistance?: number }) {
   const t = twinCopy[language];
   const [accessible, setAccessible] = useState(prefersAccessibleView);
   const [production, setProduction] = useState(prefersProductionModel);
@@ -67,7 +67,7 @@ export default function App({ onClose, initialDistance }: { onClose?: () => void
   useEffect(() => {
     if (accessible) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) {
         return;
       }
       if (e.key === '1') setViewMode('assembled');
@@ -93,12 +93,11 @@ export default function App({ onClose, initialDistance }: { onClose?: () => void
   }, []);
 
   function toggleAccessible() {
-    if (onClose) { setAccessible(!accessible); return; }
+    if (onClose || location.protocol === 'file:') { setAccessible(!accessible); return; }
     const url = new URL(window.location.href);
-    if (accessible) url.searchParams.delete('view');
-    else url.searchParams.set('view', 'accessible');
+    url.searchParams.set('view', accessible ? 'model' : 'accessible');
     if (url.hash === '#argus-nodes' || url.hash === '#argus-simulation') url.hash = '';
-    window.history.replaceState(null, '', url);
+    window.history.replaceState(history.state, '', url);
     setAccessible(!accessible);
   }
 
@@ -139,18 +138,21 @@ export default function App({ onClose, initialDistance }: { onClose?: () => void
           )}
         </h1>
         {accessible && <p className="mt-2 text-slate-800">{t.accessibleIntro}</p>}
-        <button
-          type="button"
-          onClick={toggleAccessible}
-          className={accessible
-            ? 'my-4 min-h-11 rounded-full bg-brand px-5 font-semibold text-white'
-            : 'argus-access-button'}
-          aria-label={accessible ? undefined : t.accessibleMode}
-        >
-          {accessible ? <><ArrowLeft size={16} className="mr-2 inline" aria-hidden="true" />{t.backToModel}</> : (
-            <><Accessibility size={18} aria-hidden="true" /><span>{t.accessibleMode}</span></>
-          )}
-        </button>
+        <div className="argus-view-tools">
+          <LanguagePicker language={language} onLanguageChange={onLanguageChange} />
+          <button
+            type="button"
+            onClick={toggleAccessible}
+            className={accessible
+              ? 'my-4 min-h-11 rounded-full bg-brand px-5 font-semibold text-white'
+              : 'argus-access-button'}
+            aria-label={accessible ? undefined : t.accessibleMode}
+          >
+            {accessible ? <><ArrowLeft size={16} className="mr-2 inline" aria-hidden="true" />{t.backToModel}</> : (
+              <><Accessibility size={18} aria-hidden="true" /><span>{t.accessibleMode}</span></>
+            )}
+          </button>
+        </div>
       </header>
 
       {accessible ? (
